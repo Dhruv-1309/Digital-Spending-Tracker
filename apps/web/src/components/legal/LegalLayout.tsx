@@ -1,7 +1,9 @@
 import React from 'react';
-import { WalletIcon, ChevronLeftIcon } from '../icons';
+import { ChevronLeftIcon, SunIcon, MoonIcon } from '../icons';
+import { BrandLogo } from '../common/BrandLogo';
 import { Button } from '../ui/Button';
 import { navigateTo } from '../../lib/routes';
+import { useTheme } from '../../hooks/useTheme';
 
 export interface LegalLayoutProps {
   title: string;
@@ -18,6 +20,7 @@ export function LegalLayout({
   onBack,
   children,
 }: LegalLayoutProps) {
+  const { resolvedTheme, toggleTheme } = useTheme();
   const handleBack = () => {
     if (onBack) {
       onBack();
@@ -38,34 +41,48 @@ export function LegalLayout({
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+    <div className="min-h-screen bg-bg text-ink flex flex-col transition-colors duration-200">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 w-full border-b border-line bg-surface/90 backdrop-blur-md">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-card bg-accent-tint flex items-center justify-center text-accent">
-              <WalletIcon size={20} />
-            </div>
+            <BrandLogo variant="icon" size="md" alt="" />
             <div>
               <span className="font-display font-semibold text-base sm:text-lg text-ink tracking-tight block leading-tight">
-                MoneyTracker
+                PocketLog
               </span>
               <span className="text-[11px] text-ink-3 hidden sm:block">
-                Personal Finance & Budgeting
+                Every rupee, accounted for.
               </span>
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={handleBack}
-            icon={<ChevronLeftIcon size={14} />}
-            className="text-xs"
-          >
-            Back to App
-          </Button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+              title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+              className="p-2 rounded-xl text-ink-2 hover:text-ink hover:bg-surface-2 border border-line transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[36px] min-w-[36px] flex items-center justify-center"
+            >
+              {resolvedTheme === 'dark' ? (
+                <SunIcon size={16} className="text-warning" />
+              ) : (
+                <MoonIcon size={16} className="text-accent" />
+              )}
+            </button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={handleBack}
+              icon={<ChevronLeftIcon size={14} />}
+              className="text-xs"
+            >
+              Back to App
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -94,7 +111,7 @@ export function LegalLayout({
       {/* Page Footer */}
       <footer className="w-full border-t border-line py-6 bg-surface mt-auto">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-3">
-          <span>© {new Date().getFullYear()} MoneyTracker. Built for personal use.</span>
+          <span>© {new Date().getFullYear()} PocketLog · Every rupee, accounted for.</span>
           <div className="flex flex-wrap items-center gap-3">
             <a
               href="/about"
@@ -126,6 +143,14 @@ export function LegalLayout({
               className="hover:text-ink hover:underline transition-colors"
             >
               Accessibility
+            </a>
+            <span>•</span>
+            <a
+              href="/help"
+              onClick={handleNav('/help')}
+              className="hover:text-ink hover:underline transition-colors"
+            >
+              Help
             </a>
           </div>
         </div>

@@ -9,36 +9,33 @@ export function TermsPage({ onBack }: TermsPageProps) {
   return (
     <LegalLayout
       title="Terms and Conditions"
-      subtitle="Simple, transparent terms outlining how MoneyTracker operates, user responsibilities, and acceptable use."
+      subtitle="Simple, transparent terms outlining how PocketLog operates, user responsibilities, and acceptable use."
       lastUpdated="November 2026"
       onBack={onBack}
     >
       {/* Overview Card */}
-      <div className="p-4 rounded-btn bg-accent-tint/40 border border-accent/20 flex items-start gap-3 text-ink">
+      <div className="p-4 rounded-btn bg-[color-mix(in_srgb,var(--accent-tint)_60%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] flex items-start gap-3 text-ink">
         <InfoIcon size={20} className="text-accent shrink-0 mt-0.5" />
         <div className="text-xs sm:text-sm">
           <strong className="block text-ink font-semibold mb-1">
             Summary in Plain English
           </strong>
-          MoneyTracker (Digital Spending Tracker) is a personal project created to help you
-          track daily spending, budget in Indian Rupees (₹), and automate recurring bills. It
-          is provided free of charge on an &ldquo;as-is&rdquo; basis. You own your data, you
-          are responsible for your account, friend-sharing and export features must not be
-          abused or used to spam others, and you may delete your account and data whenever you
-          wish.
+          PocketLog is a free, privacy-first personal project for tracking INR (₹) spending and
+          recurring bills, provided &ldquo;as-is&rdquo;; you own your data, are responsible for
+          your account and backup passphrases, and can delete your account anytime.
         </div>
       </div>
 
-      {/* Section 1: Personal Project & As-Is Service */}
+      {/* Section 1: Personal Project & As-Is Availability */}
       <section className="space-y-2">
         <h2 className="text-base sm:text-lg font-semibold text-ink flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
+          <span className="w-6 h-6 shrink-0 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
             1
           </span>
           Personal Project &amp; &ldquo;As-Is&rdquo; Availability
         </h2>
         <p>
-          MoneyTracker is developed and maintained as an independent personal project to
+          PocketLog is developed and maintained as an independent personal project to
           provide an intuitive, privacy-first personal finance tracker without banking lock-in.
           The service is provided on an <strong>&ldquo;as-is&rdquo;</strong> and{' '}
           <strong>&ldquo;as-available&rdquo;</strong> basis without warranties of any kind,
@@ -50,7 +47,7 @@ export function TermsPage({ onBack }: TermsPageProps) {
           high availability and data integrity through local-first offline caching and database
           backups, we are not liable for any temporary downtime, service interruptions, or
           connectivity delays. We encourage you to make periodic backups of your transactions
-          using the built-in CSV or JSON export feature.
+          using the built-in CSV export or passphrase-encrypted JSON backup feature.
         </p>
         <p>
           <strong>Not Financial Advice:</strong> All calculations, in-line arithmetic totals,
@@ -61,13 +58,13 @@ export function TermsPage({ onBack }: TermsPageProps) {
         </p>
       </section>
 
-      {/* Section 2: Account Responsibilities */}
+      {/* Section 2: Account, Sessions & What You Log */}
       <section className="space-y-2">
         <h2 className="text-base sm:text-lg font-semibold text-ink flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
+          <span className="w-6 h-6 shrink-0 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
             2
           </span>
-          Your Account &amp; What You Log
+          Your Account, Sessions &amp; What You Log
         </h2>
         <p>
           You are solely responsible for keeping your login credentials confidential and for all
@@ -79,7 +76,7 @@ export function TermsPage({ onBack }: TermsPageProps) {
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>
-            <strong>No Banking Credentials:</strong> MoneyTracker does <em>not</em> connect to
+            <strong>No Banking Credentials:</strong> PocketLog does <em>not</em> connect to
             banking APIs, scrape bank portals, or require bank logins. For your security, you
             must never enter sensitive financial credentials (such as bank passwords, UPI PINs,
             or payment card CVVs) into notes or transaction descriptions.
@@ -90,60 +87,77 @@ export function TermsPage({ onBack }: TermsPageProps) {
             schedules will record transactions automatically according to the rules and amounts
             you configure.
           </li>
+          <li>
+            <strong>Sessions &amp; Security:</strong> Sessions persist for up to 15 days for
+            convenience unless you sign out; you are responsible for signing out on shared
+            devices and safeguarding your password and 2FA authenticator.
+          </li>
+          <li>
+            <strong>Encrypted Backups &amp; CSV Imports:</strong> Passphrase-encrypted backups
+            use client-side encryption&mdash;we never store your passphrase, so lost passphrases
+            cannot be recovered. You are responsible for reviewing transactions imported from
+            bank statement CSVs.
+          </li>
         </ul>
       </section>
 
-      {/* Section 3: Friend-Sharing & Anti-Spam / Anti-Harassment Rules */}
+      {/* Section 3: Acceptable Use & Security */}
       <section className="space-y-2">
         <h2 className="text-base sm:text-lg font-semibold text-ink flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
+          <span className="w-6 h-6 shrink-0 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
             3
           </span>
-          Friend-Sharing &amp; Anti-Spam Rules
+          Acceptable Use &amp; Security
         </h2>
-        <div className="p-3.5 rounded-btn bg-danger-tint/50 border border-danger/20 flex items-start gap-2.5 my-2">
-          <AlertTriangleIcon size={18} className="text-danger shrink-0 mt-0.5" />
+        <div className="p-3.5 rounded-btn bg-[color-mix(in_srgb,var(--danger-tint)_60%,var(--surface))] border border-[color-mix(in_srgb,var(--danger)_24%,var(--line))] flex items-start gap-2.5 my-2">
+          <AlertTriangleIcon size={18} className="text-[var(--danger-ink)] shrink-0 mt-0.5" />
           <p className="text-xs text-ink leading-relaxed">
-            <strong>Zero tolerance for spam or harassment:</strong> The friend-sharing,
-            collaborative expense tracking, invitation, and data export features are intended
-            solely for personal finance management and shared household budgeting among
-            consenting users.
+            <strong>Security and fair use:</strong> PocketLog is built for personal finance
+            tracking. Attempting to disrupt the service, bypass security controls, or exploit
+            import and API endpoints is strictly prohibited.
           </p>
         </div>
-        <p>You agree not to use MoneyTracker or any of its features to:</p>
+        <p>You agree not to use PocketLog or any of its features to:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Harass, intimidate, stalk, threaten, or defame any individual.</li>
-          <li>Send unsolicited invitations, promotional messages, or spam.</li>
+          <li>
+            Abuse, overload, or reverse-engineer the API, or run automated scrapers, bots, or
+            scripts against the service.
+          </li>
+          <li>
+            Bypass or tamper with rate limits, authentication checks, or bot protection
+            mechanisms.
+          </li>
           <li>Impersonate another person, entity, or email address.</li>
           <li>
-            Abuse, reverse-engineer, or bombard the API with automated bots or scripts designed
-            to bypass rate limits.
+            Upload malicious, corrupted, or specially crafted files (such as tampered CSVs or
+            backup payloads) designed to exploit or disrupt the app.
           </li>
         </ul>
         <p className="font-medium text-ink">
-          Misuse of sharing features or violation of these rules can and will result in
-          immediate, permanent account removal and blacklisting without prior notice.
+          Violation of these rules can and will result in immediate, permanent account removal
+          without prior notice.
         </p>
       </section>
 
-      {/* Section 4: Account Deletion on Request */}
+      {/* Section 4: Account Deletion & Data Control */}
       <section className="space-y-2">
         <h2 className="text-base sm:text-lg font-semibold text-ink flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
+          <span className="w-6 h-6 shrink-0 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
             4
           </span>
-          Account Deletion on Request
+          Account Deletion &amp; Data Control
         </h2>
         <p>
-          We respect your autonomy. You have the right to close your account and permanently
-          delete all data associated with it at any time.
+          We respect your autonomy. You have the right to recover accidentally deleted items or
+          permanently erase your account and all data associated with it at any time.
         </p>
         <p>
-          You can delete your account instantly at any time directly from within the app: open
-          your <strong>Profile Settings</strong>, click <strong>Delete Account</strong>, and
-          confirm. This permanently erases your account, profile, transactions, custom
-          categories, monthly budget limits, and autopay plans from both our database and your
-          local browser cache. You may also request account deletion by contacting the
+          Soft-deleted transactions move to <strong>Trash</strong>, where they can be recovered
+          for <strong>30 days</strong> before permanent removal. To close your account
+          completely, open <strong>Settings</strong>, click <strong>Delete Account</strong>, and
+          confirm&mdash;this permanently erases your account, profile, transactions, custom
+          categories, monthly budget limits, and autopay plans immediately from both our database
+          and your local browser cache. You may also request account deletion by contacting the
           administrator, and we will fulfill your request promptly.
         </p>
       </section>
@@ -151,13 +165,13 @@ export function TermsPage({ onBack }: TermsPageProps) {
       {/* Section 5: Updates to These Terms */}
       <section className="space-y-2">
         <h2 className="text-base sm:text-lg font-semibold text-ink flex items-center gap-2">
-          <span className="w-6 h-6 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
+          <span className="w-6 h-6 shrink-0 rounded-full bg-surface-2 text-ink-2 text-xs flex items-center justify-center font-bold">
             5
           </span>
           Updates to These Terms
         </h2>
         <p>
-          As MoneyTracker evolves with new features or performance improvements, we may update
+          As PocketLog evolves with new features or performance improvements, we may update
           these terms. When updates occur, the &ldquo;Last updated&rdquo; date at the top of
           this page will be revised. Continued use of the application constitutes acceptance of
           the updated terms.

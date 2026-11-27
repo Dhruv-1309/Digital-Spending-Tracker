@@ -12,30 +12,58 @@ import { App } from '../App';
 
 describe('Legal & Signup Protection Specifications', () => {
   describe('TermsPage (/terms)', () => {
-    it('renders the plain-language terms title and summary badge', () => {
+    it('renders the plain-language terms title, summary badge, and last updated date', () => {
       render(<TermsPage />);
       expect(screen.getByRole('heading', { level: 1, name: /Terms and Conditions/i })).toBeInTheDocument();
       expect(screen.getByText(/Plain-Language Policy/i)).toBeInTheDocument();
+      expect(screen.getByText(/Last updated: November 2026/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Every rupee, accounted for\./i).length).toBeGreaterThanOrEqual(2);
     });
 
-    it('covers all required clauses: personal project, as-is, user responsibility, friend-sharing anti-spam, and account deletion', () => {
+    it('covers all required clauses without phantom friend-sharing copy', () => {
       render(<TermsPage />);
-      // 1. Personal project & as-is with no uptime guarantee
+      // Summary in Plain English
+      expect(
+        screen.getByText(/PocketLog is a free, privacy-first personal project for tracking INR/i),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/friend-sharing/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/spamming others/i)).not.toBeInTheDocument();
+
+      // 1. Personal project & as-is with no uptime guarantee + encrypted JSON & CSV
       expect(screen.getByText(/Personal Project & “As-Is” Availability/i)).toBeInTheDocument();
       expect(screen.getByText(/there is no uptime guarantee/i)).toBeInTheDocument();
+      expect(screen.getByText(/passphrase-encrypted JSON backup/i)).toBeInTheDocument();
 
-      // 2. User responsibility
-      expect(screen.getByText(/Your Account & What You Log/i)).toBeInTheDocument();
+      // 2. User responsibility, sessions, 2FA, encrypted backups & CSV imports
+      expect(screen.getByText(/Your Account, Sessions & What You Log/i)).toBeInTheDocument();
       expect(screen.getByText(/You are solely responsible for keeping your login credentials/i)).toBeInTheDocument();
+      expect(screen.getByText(/Sessions persist for up to 15 days/i)).toBeInTheDocument();
+      expect(screen.getByText(/2FA authenticator/i)).toBeInTheDocument();
+      expect(screen.getByText(/lost passphrases cannot be recovered/i)).toBeInTheDocument();
+      expect(screen.getByText(/reviewing transactions imported from bank statement CSVs/i)).toBeInTheDocument();
 
-      // 3. Friend-sharing anti-spam & anti-harassment
-      expect(screen.getByText(/Friend-Sharing & Anti-Spam Rules/i)).toBeInTheDocument();
-      expect(screen.getByText(/Zero tolerance for spam or harassment/i)).toBeInTheDocument();
-      expect(screen.getByText(/Misuse of sharing features or violation of these rules can and will result in immediate, permanent account removal/i)).toBeInTheDocument();
+      // 3. Acceptable Use & Security
+      expect(screen.getByText(/Acceptable Use & Security/i)).toBeInTheDocument();
+      expect(screen.getByText(/Bypass or tamper with rate limits/i)).toBeInTheDocument();
+      expect(screen.getByText(/automated scrapers/i)).toBeInTheDocument();
 
-      // 4. Account deletion on request
-      expect(screen.getByText(/Account Deletion on Request/i)).toBeInTheDocument();
-      expect(screen.getByText(/permanently delete all data associated with it at any time/i)).toBeInTheDocument();
+      // 4. Account Deletion & Data Control
+      expect(screen.getByText(/Account Deletion & Data Control/i)).toBeInTheDocument();
+      expect(screen.getByText(/30 days/i)).toBeInTheDocument();
+      expect(screen.getByText(/open/i)).toBeInTheDocument();
+      expect(screen.getByText(/^Settings$/)).toBeInTheDocument();
+      expect(screen.getByText(/permanently erases your account/i)).toBeInTheDocument();
+    });
+
+    it('keeps footer links consistent across legal pages', () => {
+      render(<PrivacyPage />);
+      expect(screen.getAllByText(/Every rupee, accounted for\./i).length).toBeGreaterThanOrEqual(2);
+      const footer = screen.getByRole('contentinfo');
+      expect(footer).toHaveTextContent(/About/i);
+      expect(footer).toHaveTextContent(/Terms/i);
+      expect(footer).toHaveTextContent(/Privacy/i);
+      expect(footer).toHaveTextContent(/Accessibility/i);
+      expect(footer).toHaveTextContent(/Help/i);
     });
 
     it('triggers onBack callback when clicking Back to App button', () => {
@@ -60,7 +88,7 @@ describe('Legal & Signup Protection Specifications', () => {
   describe('AboutPage (/about, WEB-16)', () => {
     it('renders project mission, privacy architecture, open tech stack, and licensing', () => {
       render(<AboutPage />);
-      expect(screen.getByRole('heading', { level: 1, name: /About MoneyTracker/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: /About PocketLog/i })).toBeInTheDocument();
       expect(screen.getByText(/Zero Credential Access/i)).toBeInTheDocument();
       expect(screen.getByText(/Integer-Paise Precision/i)).toBeInTheDocument();
       expect(screen.getByText(/Open Technology Stack/i)).toBeInTheDocument();
@@ -74,7 +102,7 @@ describe('Legal & Signup Protection Specifications', () => {
       expect(screen.getByRole('heading', { level: 1, name: /Accessibility Statement/i })).toBeInTheDocument();
       expect(screen.getByText(/Web Content Accessibility Guidelines \(WCAG\) 2.1 Level AA/i)).toBeInTheDocument();
       expect(screen.getByText(/Full Keyboard Navigability/i)).toBeInTheDocument();
-      expect(screen.getByText(/accessibility@moneytracker.app/i)).toBeInTheDocument();
+      expect(screen.getByText(/accessibility@pocketlog.app/i)).toBeInTheDocument();
     });
   });
 
@@ -101,7 +129,7 @@ describe('Legal & Signup Protection Specifications', () => {
       dismissToast: vi.fn(),
     };
 
-    it('displays Terms and Conditions and Privacy Policy links on signup mode', () => {
+    it('displays Terms and Conditions and Privacy Policy links in unified auth footer', () => {
       render(
         <AuthContext.Provider value={mockAuthContext}>
           <ToastContext.Provider value={mockToastContext}>
@@ -110,13 +138,9 @@ describe('Legal & Signup Protection Specifications', () => {
         </AuthContext.Provider>,
       );
 
-      // Switch to sign up mode
-      const signUpTab = screen.getByRole('radio', { name: /Sign Up/i });
-      fireEvent.click(signUpTab);
-
-      // Verify agreement text
+      // Verify unified legal agreement text
       expect(
-        screen.getByText(/By creating an account, you agree to our/i),
+        screen.getByText(/By continuing, you agree to our/i),
       ).toBeInTheDocument();
 
       const termsLinks = screen.getAllByRole('link', { name: /Terms and Conditions/i });
@@ -137,7 +161,7 @@ describe('Legal & Signup Protection Specifications', () => {
 
       const footer = screen.getByRole('contentinfo', { name: /Website Footer/i });
       expect(footer).toBeInTheDocument();
-      expect(footer).toHaveTextContent(/MoneyTracker • Personal Finance Manager/i);
+      expect(footer).toHaveTextContent(/PocketLog · Track daily\. Spend clearly\./i);
       expect(footer).toHaveTextContent(/About & Features/i);
       expect(footer).toHaveTextContent(/Terms and Conditions/i);
       expect(footer).toHaveTextContent(/Privacy Policy/i);
@@ -187,7 +211,7 @@ describe('Legal & Signup Protection Specifications', () => {
     it('renders AboutPage when location hash is #about', () => {
       window.location.hash = '#about';
       render(<App />);
-      expect(screen.getByRole('heading', { level: 1, name: /About MoneyTracker/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: /About PocketLog/i })).toBeInTheDocument();
       window.location.hash = '';
     });
 

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { BrandLogo } from '../common/BrandLogo';
 import {
-  WalletIcon,
   ChevronLeftIcon,
   SearchIcon,
   XIcon,
@@ -72,7 +72,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
         content: (
           <div className="space-y-3.5 text-sm leading-relaxed text-ink-2">
             <p>
-              MoneyTracker maintains a strict, transparent policy for handling dates so your cash flow and budget always remain realistic and dependable.
+              PocketLog maintains a strict, transparent policy for handling dates so your cash flow and budget always remain realistic and dependable.
             </p>
             <div className="rounded-card border border-accent/20 bg-accent-tint/40 p-3.5 sm:p-4 text-ink space-y-2">
               <span className="font-semibold text-accent block text-xs tracking-wider uppercase">
@@ -159,7 +159,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
         content: (
           <div className="space-y-3 text-sm leading-relaxed text-ink-2">
             <p>
-              MoneyTracker monitors your cumulative current-month expenses against your configured monthly spending goal in integer paise:
+              PocketLog monitors your cumulative current-month expenses against your configured monthly spending goal in integer paise:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
               <div className="p-3 rounded-card bg-emerald-500/10 border border-emerald-500/20 text-xs">
@@ -191,7 +191,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
         content: (
           <div className="space-y-3 text-sm leading-relaxed text-ink-2">
             <p>
-              To catch unexpected charges or billing spikes, MoneyTracker evaluates each new expense against your historical spending pattern within that specific category:
+              To catch unexpected charges or billing spikes, PocketLog evaluates each new expense against your historical spending pattern within that specific category:
             </p>
             <div className="p-3.5 rounded-card bg-surface-2/80 border border-line text-xs font-mono">
               Z = (Transaction Amount - Category Mean) / Category Standard Deviation
@@ -282,7 +282,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
         content: (
           <div className="space-y-3 text-sm leading-relaxed text-ink-2">
             <p>
-              MoneyTracker is built around absolute user data sovereignty and security:
+              PocketLog is built around absolute user data sovereignty and security:
             </p>
             <ul className="list-disc list-inside space-y-1.5 text-xs sm:text-sm">
               <li>
@@ -382,12 +382,10 @@ export function HelpPage({ onBack }: HelpPageProps) {
       <header className="sticky top-0 z-30 w-full border-b border-line bg-surface/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-card bg-accent-tint flex items-center justify-center text-accent shadow-xs">
-              <WalletIcon size={20} />
-            </div>
+            <BrandLogo variant="icon" size="md" alt="" />
             <div>
               <span className="font-display font-semibold text-base sm:text-lg text-ink tracking-tight block leading-tight">
-                MoneyTracker
+                PocketLog
               </span>
               <span className="text-xs text-ink-3 block">Help &amp; Knowledge Base</span>
             </div>
@@ -579,9 +577,17 @@ export function HelpPage({ onBack }: HelpPageProps) {
       <footer className="border-t border-line bg-surface py-6">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-3">
           <div>
-            &copy; {new Date().getFullYear()} MoneyTracker. Built with privacy-first offline architecture.
+            © {new Date().getFullYear()} PocketLog · Every rupee, accounted for.
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="/about"
+              onClick={handleNav('/about')}
+              className="hover:text-ink hover:underline transition-colors"
+            >
+              About
+            </a>
+            <span>•</span>
             <a
               href="/terms"
               onClick={handleNav('/terms')}
@@ -599,11 +605,19 @@ export function HelpPage({ onBack }: HelpPageProps) {
             </a>
             <span>•</span>
             <a
-              href="/"
-              onClick={handleNav('/')}
+              href="/accessibility"
+              onClick={handleNav('/accessibility')}
               className="hover:text-ink hover:underline transition-colors"
             >
-              App
+              Accessibility
+            </a>
+            <span>•</span>
+            <a
+              href="/help"
+              onClick={handleNav('/help')}
+              className="hover:text-ink hover:underline transition-colors"
+            >
+              Help
             </a>
           </div>
         </div>
