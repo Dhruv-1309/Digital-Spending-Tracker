@@ -76,12 +76,27 @@ describe('Legal & Signup Protection Specifications', () => {
   });
 
   describe('PrivacyPage (/privacy)', () => {
-    it('renders privacy policy with plain-language assurances and no-trackers principle', () => {
+    it('renders privacy policy with aligned copy, device storage details, third-party services, and contact links', () => {
       render(<PrivacyPage />);
       expect(screen.getByRole('heading', { level: 1, name: /Privacy Policy/i })).toBeInTheDocument();
       expect(screen.getByText(/Privacy First — No Trackers, No Data Selling/i)).toBeInTheDocument();
       expect(screen.getByText(/Information We Collect/i)).toBeInTheDocument();
+      expect(screen.getByText(/Two-Factor Authentication \(TOTP\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/15-day persistent session state/i)).toBeInTheDocument();
+      expect(screen.getByText(/Last used/i)).toBeInTheDocument();
+      expect(screen.getByText(/Resend or SendGrid/i)).toBeInTheDocument();
       expect(screen.getByText(/Data Retention & Permanent Deletion/i)).toBeInTheDocument();
+      expect(screen.getByText(/AES-256-GCM passphrase-encrypted JSON backups/i)).toBeInTheDocument();
+      expect(screen.getByText(/30 days/i)).toBeInTheDocument();
+      expect(screen.getByText(/Settings → Delete Account/i)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /support@pocketlog\.app/i })).toHaveAttribute(
+        'href',
+        'mailto:support@pocketlog.app',
+      );
+      expect(screen.getByRole('link', { name: /Help & Knowledge Base/i })).toHaveAttribute(
+        'href',
+        '/help',
+      );
     });
   });
 
