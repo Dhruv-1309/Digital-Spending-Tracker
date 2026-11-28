@@ -1,4 +1,7 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useContext } from 'react';
+import { AuthContext } from '../../context/authContextDef';
+import { signOutUser } from '../../services/auth';
+import { navigateTo } from '../../lib/routes';
 import { useTracker } from '../../hooks/useTracker';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -190,8 +193,10 @@ export function DashboardTab() {
     loadError,
     refreshData,
   } = useTracker();
+  const authContext = useContext(AuthContext);
   const { showToast } = useToast();
   const { showConfirm } = useConfirm();
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const [isBudgetFormOpen, setIsBudgetFormOpen] = useState(false);
   const [isCatBudgetModalOpen, setIsCatBudgetModalOpen] = useState(false);
@@ -420,10 +425,19 @@ export function DashboardTab() {
           {(loadError.toLowerCase().includes("sign in") || loadError.toLowerCase().includes("session")) && (
             <Button
               variant="primary"
+              loading={isSigningOut}
               onClick={async () => {
-                const { getFirebaseAuth } = await import("../../services/firebase.js");
-                await getFirebaseAuth().signOut();
-                window.location.reload();
+                setIsSigningOut(true);
+                try {
+                  if (authContext?.signOut) {
+                    await authContext.signOut();
+                  } else {
+                    await signOutUser().catch(() => {});
+                    navigateTo('/login');
+                  }
+                } finally {
+                  setIsSigningOut(false);
+                }
               }}
             >
               Sign In Again

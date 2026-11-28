@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { renderHook, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { TrackerContext } from '../context/trackerContextDef';
+import { AuthContext, type AuthContextValue } from '../context/authContextDef';
 import { ToastContext } from '../context/toastContextDef';
 import { ConfirmContext } from '../context/confirmContextDef';
 import { DashboardTab } from '../components/dashboard/DashboardTab';
@@ -406,6 +407,38 @@ describe('Phase 4: Dashboard Redesign (SPEC Section 3, 4, 5 & 6)', () => {
       const retryBtn = screen.getByRole('button', { name: /Retry/i });
       fireEvent.click(retryBtn);
       expect(refreshDataMock).toHaveBeenCalled();
+    });
+
+    it('renders Sign In Again button on session expiry and invokes AuthContext.signOut', async () => {
+      const signOutMock = vi.fn().mockResolvedValue(undefined);
+      const authValue: Partial<AuthContextValue> = {
+        user: null,
+        loading: false,
+        signOut: signOutMock,
+      };
+      const trackerValue = createMockTracker({
+        isLoading: false,
+        loadError: 'Your session has expired. Please sign in again to continue.',
+      });
+
+      render(
+        <AuthContext.Provider value={authValue as AuthContextValue}>
+          <ToastContext.Provider value={{ showToast: vi.fn(), dismissToast: vi.fn(), toasts: [] } as any}>
+            <ConfirmContext.Provider value={{ showConfirm: vi.fn().mockResolvedValue(true) } as any}>
+              <TrackerContext.Provider value={trackerValue}>
+                <DashboardTab />
+              </TrackerContext.Provider>
+            </ConfirmContext.Provider>
+          </ToastContext.Provider>
+        </AuthContext.Provider>,
+      );
+
+      const signInAgainBtn = screen.getByRole('button', { name: /Sign In Again/i });
+      fireEvent.click(signInAgainBtn);
+
+      await waitFor(() => {
+        expect(signOutMock).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

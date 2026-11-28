@@ -258,14 +258,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     if (user?.uid === 'demo_user_visitor') {
       setUser(null);
+      navigateTo('/login');
       return;
     }
     isMockSessionRef.current = false;
     clearSessionExpiredNotice();
     setPending2FAUser(null);
-    await apiSignOutUser();
-    setUser(null);
-    navigateTo('/login');
+    try {
+      await apiSignOutUser();
+    } finally {
+      setUser(null);
+      navigateTo('/login');
+    }
   }, [user, clearSessionExpiredNotice]);
 
   const updateDisplayName = useCallback(async (name: string) => {
