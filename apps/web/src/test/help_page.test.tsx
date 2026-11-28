@@ -5,12 +5,30 @@ import { HelpPage } from '../components/help/HelpPage';
 import { resolveAppRoute } from '../lib/routes';
 
 describe('HelpPage Component & Future-Dated Transactions Policy (CORE-21, WEB-12)', () => {
-  it('renders the header, title, and search bar', () => {
+  it('renders the header, theme toggle, title, and search bar', () => {
     render(<HelpPage />);
-    expect(screen.getByText('MoneyTracker')).toBeInTheDocument();
+    expect(screen.getByText('PocketLog')).toBeInTheDocument();
     expect(screen.getByText('Help & Knowledge Base')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Switch to (dark|light) mode/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: /How Can We Help You\?/i })).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toBeInTheDocument();
+  });
+
+  it('reconciles 30-day Trash retention, covers 15-day sessions and 2FA, and renders user-facing bottom CTA links', () => {
+    render(<HelpPage />);
+    expect(screen.queryByText(/90-Day/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/System Runbooks/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Still have questions\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: /Terms and Conditions/i })).toHaveAttribute('href', '/terms');
+
+    const securityAccordion = screen.getByRole('button', {
+      name: /Privacy-First Architecture, Encrypted Backups & 30-Day Recovery/i,
+    });
+    fireEvent.click(securityAccordion);
+    expect(screen.getByText(/Recoverable Soft-Delete \(30-Day Trash\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/15-Day Persistent Sessions & Optional 2FA \(TOTP\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/lost passphrases cannot be recovered/i)).toBeInTheDocument();
   });
 
   it('prominently features the Policy on Future-Dated Transactions vs. Recurring Schedules (CORE-21)', () => {

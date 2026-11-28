@@ -5,9 +5,12 @@ import {
   SearchIcon,
   XIcon,
   HelpCircleIcon,
+  SunIcon,
+  MoonIcon,
 } from '../icons';
 import { Button } from '../ui/Button';
 import { navigateTo } from '../../lib/routes';
+import { useTheme } from '../../hooks/useTheme';
 
 export interface HelpPageProps {
   onBack?: () => void;
@@ -24,6 +27,7 @@ interface HelpItem {
 }
 
 export function HelpPage({ onBack }: HelpPageProps) {
+  const { resolvedTheme, toggleTheme } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({
@@ -74,7 +78,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
             <p>
               PocketLog maintains a strict, transparent policy for handling dates so your cash flow and budget always remain realistic and dependable.
             </p>
-            <div className="rounded-card border border-accent/20 bg-accent-tint/40 p-3.5 sm:p-4 text-ink space-y-2">
+            <div className="rounded-btn border border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] bg-[color-mix(in_srgb,var(--accent-tint)_60%,var(--surface))] p-3.5 sm:p-4 text-ink space-y-2">
               <span className="font-semibold text-accent block text-xs tracking-wider uppercase">
                 1. Intra-Month Future Entries (Current Month)
               </span>
@@ -86,7 +90,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
               </p>
             </div>
 
-            <div className="rounded-card border border-line bg-surface-2/60 p-3.5 sm:p-4 space-y-2">
+            <div className="rounded-btn border border-line bg-[color-mix(in_srgb,var(--surface-2)_65%,var(--surface))] p-3.5 sm:p-4 space-y-2">
               <span className="font-semibold text-ink block text-xs tracking-wider uppercase">
                 2. Future-Month Entries (Subsequent Months)
               </span>
@@ -95,8 +99,8 @@ export function HelpPage({ onBack }: HelpPageProps) {
               </p>
             </div>
 
-            <div className="rounded-card border border-amber-500/20 bg-amber-500/10 p-3.5 sm:p-4 space-y-2">
-              <span className="font-semibold text-amber-600 dark:text-amber-400 block text-xs tracking-wider uppercase">
+            <div className="rounded-btn border border-[color-mix(in_srgb,var(--warning)_24%,var(--line))] bg-[color-mix(in_srgb,var(--warning-tint)_60%,var(--surface))] p-3.5 sm:p-4 space-y-2">
+              <span className="font-semibold text-warning block text-xs tracking-wider uppercase">
                 3. Scheduling vs. Manual Forward Entries
               </span>
               <p className="text-xs sm:text-sm text-ink">
@@ -109,7 +113,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
               </ul>
             </div>
 
-            <div className="rounded-card border border-line bg-surface-2/60 p-3.5 sm:p-4 space-y-2">
+            <div className="rounded-btn border border-line bg-[color-mix(in_srgb,var(--surface-2)_65%,var(--surface))] p-3.5 sm:p-4 space-y-2">
               <span className="font-semibold text-ink block text-xs tracking-wider uppercase">
                 4. Retroactive (Past-Dated) Entries
               </span>
@@ -162,16 +166,16 @@ export function HelpPage({ onBack }: HelpPageProps) {
               PocketLog monitors your cumulative current-month expenses against your configured monthly spending goal in integer paise:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-              <div className="p-3 rounded-card bg-emerald-500/10 border border-emerald-500/20 text-xs">
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400 block mb-1">On Track (&lt; 80%)</span>
+              <div className="p-3 rounded-btn bg-[color-mix(in_srgb,var(--income-tint)_60%,var(--surface))] border border-[color-mix(in_srgb,var(--income)_24%,var(--line))] text-xs">
+                <span className="font-semibold text-income block mb-1">On Track (&lt; 80%)</span>
                 Spending is well within budget. Progress indicator is emerald.
               </div>
-              <div className="p-3 rounded-card bg-amber-500/10 border border-amber-500/20 text-xs">
-                <span className="font-semibold text-amber-600 dark:text-amber-400 block mb-1">Near Limit (80% – 99.99%)</span>
+              <div className="p-3 rounded-btn bg-[color-mix(in_srgb,var(--warning-tint)_60%,var(--surface))] border border-[color-mix(in_srgb,var(--warning)_24%,var(--line))] text-xs">
+                <span className="font-semibold text-warning block mb-1">Near Limit (80% – 99.99%)</span>
                 Warning status. Displays remaining funds to assist cautious spending.
               </div>
-              <div className="p-3 rounded-card bg-rose-500/10 border border-rose-500/20 text-xs">
-                <span className="font-semibold text-rose-600 dark:text-rose-400 block mb-1">At Limit / Over Budget (≥ 100%)</span>
+              <div className="p-3 rounded-btn bg-[color-mix(in_srgb,var(--danger-tint)_60%,var(--surface))] border border-[color-mix(in_srgb,var(--danger)_24%,var(--line))] text-xs">
+                <span className="font-semibold text-[var(--danger-ink)] block mb-1">At Limit / Over Budget (≥ 100%)</span>
                 Danger alert. Visual badge highlights exact amount exceeded.
               </div>
             </div>
@@ -275,10 +279,25 @@ export function HelpPage({ onBack }: HelpPageProps) {
       {
         id: 'privacy-backups',
         category: 'privacy',
-        title: 'Privacy-First Architecture, Encrypted Backups & 90-Day Recovery',
+        title: 'Privacy-First Architecture, Encrypted Backups & 30-Day Recovery',
         badge: 'Security',
         badgeVariant: 'accent',
-        tags: ['privacy', 'encrypted', 'backup', 'export', 'trash', 'soft-delete', 'recover', 'undo'],
+        tags: [
+          'privacy',
+          'encrypted',
+          'backup',
+          'export',
+          'passphrase',
+          'trash',
+          'soft-delete',
+          'recover',
+          'undo',
+          '30-day',
+          'session',
+          '15-day',
+          '2fa',
+          'totp',
+        ],
         content: (
           <div className="space-y-3 text-sm leading-relaxed text-ink-2">
             <p>
@@ -286,13 +305,16 @@ export function HelpPage({ onBack }: HelpPageProps) {
             </p>
             <ul className="list-disc list-inside space-y-1.5 text-xs sm:text-sm">
               <li>
-                <strong>Client-Side Encrypted Backups:</strong> Export your complete financial history into a password-protected <code>.enc</code> file encrypted client-side using <strong>AES-GCM (256-bit)</strong> with a key derived via <strong>PBKDF2 (100,000 iterations of SHA-256)</strong>. Not even server administrators can decrypt this file without your passphrase.
+                <strong>Client-Side AES-256-GCM Encrypted Backups:</strong> Export your complete financial history into a passphrase-protected encrypted JSON backup encrypted locally in your browser using <strong>AES-256-GCM</strong> with a key derived via <strong>PBKDF2 (100,000 iterations of SHA-256)</strong>. PocketLog never stores your passphrase, so lost passphrases cannot be recovered.
+              </li>
+              <li>
+                <strong>15-Day Persistent Sessions &amp; Optional 2FA (TOTP):</strong> Authenticated sessions stay active for up to <strong>15 days</strong> for convenience unless you sign out—always sign out on shared devices. You can also enable optional <strong>Two-Factor Authentication (TOTP)</strong> with recovery codes in Settings.
               </li>
               <li>
                 <strong>Offline-First IndexedDB Persistence:</strong> Transactions are saved instantly to your local browser storage. You can add, edit, and review data without an internet connection.
               </li>
               <li>
-                <strong>Recoverable Soft-Delete (90-Day Trash):</strong> Deleted transactions remain safely stored in the Trash for 90 days. You can restore them anytime or purge them immediately.
+                <strong>Recoverable Soft-Delete (30-Day Trash):</strong> Soft-deleted transactions remain safely stored in the Trash for <strong>30 days</strong> before permanent purging. You can restore them anytime or empty Trash immediately.
               </li>
               <li>
                 <strong>6-Second Instant Undo Toast:</strong> Deleting a transaction immediately surfaces an action toast allowing you to reverse the deletion with one tap.
@@ -377,7 +399,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
   }, [helpItems, selectedCategory, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+    <div className="min-h-screen bg-bg text-ink flex flex-col transition-colors duration-200">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 w-full border-b border-line bg-surface/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
@@ -391,17 +413,31 @@ export function HelpPage({ onBack }: HelpPageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+              title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+              className="p-2 rounded-xl text-ink-2 hover:text-ink hover:bg-surface-2 border border-line transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[36px] min-w-[36px] flex items-center justify-center"
+            >
+              {resolvedTheme === 'dark' ? (
+                <SunIcon size={16} className="text-warning" />
+              ) : (
+                <MoonIcon size={16} className="text-accent" />
+              )}
+            </button>
+
             <Button
               type="button"
               variant="secondary"
               size="md"
               onClick={handleBack}
               aria-label="Back to App"
-              className="gap-1.5"
+              icon={<ChevronLeftIcon size={14} />}
+              className="text-xs"
             >
-              <ChevronLeftIcon size={16} />
-              <span>Back to App</span>
+              Back to App
             </Button>
           </div>
         </div>
@@ -459,7 +495,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
                 onClick={() => setSelectedCategory(c.id)}
                 className={`px-3 py-1.5 rounded-full whitespace-nowrap transition-all duration-fast font-medium ${
                   isSelected
-                    ? 'bg-accent text-white shadow-xs'
+                    ? 'bg-accent text-accent-ink shadow-1'
                     : 'bg-surface border border-line text-ink-2 hover:bg-surface-2 hover:text-ink'
                 }`}
               >
@@ -515,7 +551,7 @@ export function HelpPage({ onBack }: HelpPageProps) {
                               item.badgeVariant === 'accent'
                                 ? 'bg-accent-tint text-accent'
                                 : item.badgeVariant === 'warning'
-                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                ? 'bg-warning-tint text-warning'
                                 : 'bg-surface-2 text-ink-2'
                             }`}
                           >
@@ -554,13 +590,29 @@ export function HelpPage({ onBack }: HelpPageProps) {
         <div className="mt-12 rounded-card border border-line bg-surface p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div className="space-y-1">
             <h3 className="font-display font-semibold text-base sm:text-lg text-ink">
-              Looking for User Guides or System Runbooks?
+              Still have questions?
             </h3>
             <p className="text-xs sm:text-sm text-ink-2">
-              Explore offline documentation in the repository or review our legal policies.
+              Review our{' '}
+              <a
+                href="/privacy"
+                onClick={handleNav('/privacy')}
+                className="text-accent-link hover:underline font-medium"
+              >
+                Privacy Policy
+              </a>{' '}
+              and{' '}
+              <a
+                href="/terms"
+                onClick={handleNav('/terms')}
+                className="text-accent-link hover:underline font-medium"
+              >
+                Terms and Conditions
+              </a>
+              , or head back to your ledger.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="secondary"
