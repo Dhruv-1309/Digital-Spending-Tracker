@@ -160,14 +160,21 @@ describe('Authentication & Identity Middleware (BE-1.1, BE-1.2)', () => {
       }
     });
 
-    it('does not allow wildcard Vercel preview subdomains in CORS', async () => {
+    it('does not allow wildcard Vercel preview subdomains in CORS while allowing scoped project deployments', async () => {
       const originalEnv = config.nodeEnv;
       config.nodeEnv = 'production';
       try {
-        const res = await request(app)
+        const evilRes = await request(app)
           .get('/healthz')
           .set('Origin', 'https://digital-spending-tracker-evil.vercel.app');
-        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+        expect(evilRes.headers['access-control-allow-origin']).toBeUndefined();
+
+        const scopedRes = await request(app)
+          .get('/healthz')
+          .set('Origin', 'https://digital-spending-tracker-git-master-b-dhruvs-projects.vercel.app');
+        expect(scopedRes.headers['access-control-allow-origin']).toBe(
+          'https://digital-spending-tracker-git-master-b-dhruvs-projects.vercel.app',
+        );
       } finally {
         config.nodeEnv = originalEnv;
       }
