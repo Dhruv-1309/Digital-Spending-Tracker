@@ -6,24 +6,40 @@ import { ShortcutsModal } from '../components/layout/ShortcutsModal';
 declare const process: any;
 
 describe('Keyboard Shortcuts & Navigation Modal (UX-22)', () => {
-  it('renders keyboard shortcuts modal with all functional shortcut groups', () => {
+  it('renders keyboard shortcuts modal with all functional shortcut groups and split keycaps', () => {
     const onClose = vi.fn();
     render(<ShortcutsModal isOpen={true} onClose={onClose} />);
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Keyboard Shortcuts/i })).toBeInTheDocument();
     expect(screen.getByText(/Go to Dashboard/i)).toBeInTheDocument();
     expect(screen.getByText(/Go to Transactions/i)).toBeInTheDocument();
     expect(screen.getByText(/Open Add Transaction dialog/i)).toBeInTheDocument();
     expect(screen.getByText(/Evaluate math formula in Amount input/i)).toBeInTheDocument();
+
+    // Compound keycaps are split into individual <kbd> badges
+    const kbds = Array.from(dialog.querySelectorAll('kbd')).map((el) => el.textContent);
+    expect(kbds).toContain('N');
+    expect(kbds).toContain('+');
+    expect(kbds).toContain('Shift');
+    expect(kbds).toContain('Tab');
+    expect(kbds).not.toContain('N or +');
+    expect(kbds).not.toContain('Shift + Tab');
+
+    // Scroll container uses themed modal-scroll
+    expect(dialog.querySelector('.modal-scroll')).toBeInTheDocument();
   });
 
-  it('triggers onClose when clicking close button or pressing Escape', () => {
+  it('triggers onClose when clicking Got it, close button, or pressing Escape', () => {
     const onClose = vi.fn();
     render(<ShortcutsModal isOpen={true} onClose={onClose} />);
 
+    fireEvent.click(screen.getByRole('button', { name: /Got it/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it('does not render dialog when isOpen is false', () => {

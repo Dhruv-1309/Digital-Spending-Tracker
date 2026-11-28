@@ -39,6 +39,7 @@ export * from "./GraduationCapIcon";
 export * from "./HeartPulseIcon";
 export * from "./HourglassIcon";
 export * from "./InfoIcon";
+export * from "./KeyboardIcon";
 export * from "./KeyIcon";
 export * from "./LandmarkIcon";
 export * from "./LaptopIcon";
