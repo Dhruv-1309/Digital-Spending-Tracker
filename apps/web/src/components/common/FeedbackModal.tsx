@@ -4,7 +4,7 @@ import { EASING } from '../../ui/motion';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { Button } from '../ui/Button';
-import { XIcon, MailIcon, CheckIcon, SparklesIcon } from '../icons';
+import { XIcon, MailIcon, CheckIcon, CopyIcon } from '../icons';
 
 export interface FeedbackModalProps {
   isOpen: boolean;
@@ -14,14 +14,17 @@ export interface FeedbackModalProps {
 type FeedbackType = 'feature' | 'bug' | 'general' | 'question';
 type Satisfaction = 'positive' | 'neutral' | 'negative' | '';
 
-const CONTACT_EMAIL = 'support@moneytracker.app';
+const CONTACT_EMAIL =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta.env as Record<string, string | undefined>)?.VITE_SUPPORT_EMAIL?.trim()) ||
+  'support@pocketlog.app';
 
 export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
   const { user } = useAuth();
   const { showToast } = useToast();
 
   const [type, setType] = useState<FeedbackType>('general');
-  const [satisfaction, setSatisfaction] = useState<Satisfaction>('positive');
+  const [satisfaction, setSatisfaction] = useState<Satisfaction>('');
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
@@ -30,6 +33,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Pre-fill email when user is authenticated
   useEffect(() => {
@@ -37,6 +41,15 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
       setEmail(user.email);
     }
   }, [user]);
+
+  // Clear copy timer on unmount
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Accessibility: focus management on open/close
   useEffect(() => {
@@ -51,8 +64,14 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
         previousFocusRef.current = null;
       }
       // Reset form state when closed
+      setType('general');
+      setSatisfaction('');
       setMessage('');
       setCopied(false);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+        copyTimeoutRef.current = null;
+      }
     }
   }, [isOpen]);
 
@@ -126,7 +145,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
     }
 
     const subject = encodeURIComponent(
-      `[MoneyTracker Feedback] ${type.charAt(0).toUpperCase() + type.slice(1)} - ${message.slice(0, 40)}...`,
+      `[PocketLog Feedback] ${type.charAt(0).toUpperCase() + type.slice(1)} - ${message.slice(0, 40)}...`,
     );
     const body = encodeURIComponent(constructFormattedBody());
     const mailtoUrl = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
@@ -146,7 +165,13 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
       await navigator.clipboard.writeText(constructFormattedBody());
       setCopied(true);
       showToast('Feedback copied to clipboard! You can paste it into your email.', 'success');
-      setTimeout(() => setCopied(false), 3000);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimeoutRef.current = null;
+      }, 2000);
     } catch {
       showToast('Unable to copy to clipboard.', 'error');
     }
@@ -186,7 +211,8 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                     Send Feedback
                   </h2>
                   <p className="text-xs text-ink-3">
-                    Direct line to our engineering team at <span className="font-medium text-ink">{CONTACT_EMAIL}</span>
+                    Direct line to PocketLog support at{' '}
+                    <span className="font-medium text-ink">{CONTACT_EMAIL}</span>
                   </p>
                 </div>
               </div>
@@ -219,11 +245,12 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                     <button
                       key={cat.id}
                       type="button"
+                      aria-pressed={type === cat.id}
                       onClick={() => setType(cat.id)}
-                      className={`h-8 rounded-lg text-xs font-medium transition-all ${
+                      className={`h-8 rounded-lg text-xs font-medium transition-all border ${
                         type === cat.id
-                          ? 'bg-surface text-accent font-semibold shadow-1'
-                          : 'text-ink-2 hover:text-ink hover:bg-surface/50'
+                          ? 'bg-[color-mix(in_srgb,var(--accent-tint)_65%,var(--surface))] text-accent border-[color-mix(in_srgb,var(--accent)_24%,var(--line))] font-semibold shadow-1'
+                          : 'border-transparent text-ink-2 hover:text-ink hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]'
                       }`}
                     >
                       {cat.label}
@@ -248,10 +275,11 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                     <button
                       key={s.id}
                       type="button"
-                      onClick={() => setSatisfaction(s.id)}
+                      aria-pressed={satisfaction === s.id}
+                      onClick={() => setSatisfaction((prev) => (prev === s.id ? '' : s.id))}
                       className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition-colors ${
                         satisfaction === s.id
-                          ? 'border-accent bg-accent-tint text-accent font-semibold'
+                          ? 'border-[color-mix(in_srgb,var(--accent)_45%,var(--line))] bg-[color-mix(in_srgb,var(--accent-tint)_65%,var(--surface))] text-accent font-semibold'
                           : 'border-line bg-surface text-ink-2 hover:bg-surface-2'
                       }`}
                     >
@@ -280,7 +308,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                   maxLength={1000}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="What happened? What would make MoneyTracker even better for your daily budgeting?"
+                  placeholder="What happened? What would make PocketLog even better for your daily budgeting?"
                   className="w-full rounded-xl border border-line bg-surface p-3 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent-tint resize-none"
                 />
               </div>
@@ -302,13 +330,20 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
 
               {/* Diagnostic Checkbox */}
               <div className="flex items-start gap-2.5 pt-1">
-                <input
-                  id="feedback-diag"
-                  type="checkbox"
-                  checked={includeDiagnostics}
-                  onChange={(e) => setIncludeDiagnostics(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-line text-accent focus:ring-accent"
-                />
+                <span className="relative inline-flex h-4 w-4 shrink-0 mt-0.5 items-center justify-center">
+                  <input
+                    id="feedback-diag"
+                    type="checkbox"
+                    checked={includeDiagnostics}
+                    onChange={(e) => setIncludeDiagnostics(e.target.checked)}
+                    className="peer appearance-none h-4 w-4 rounded-[4px] border border-line-strong bg-surface checked:bg-accent checked:border-accent cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                  />
+                  <CheckIcon
+                    size={11}
+                    strokeWidth={3}
+                    className="pointer-events-none absolute text-[var(--accent-ink)] opacity-0 peer-checked:opacity-100 transition-opacity"
+                  />
+                </span>
                 <label htmlFor="feedback-diag" className="text-xs text-ink-2 cursor-pointer select-none">
                   Include anonymous system diagnostics (app version, browser, screen size) to help debug issues
                 </label>
@@ -322,8 +357,12 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                   disabled={!message.trim()}
                   className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-ink-2 hover:text-ink hover:bg-surface-2 rounded-xl transition-colors disabled:opacity-50 disabled:pointer-events-none"
                 >
-                  {copied ? <CheckIcon size={14} className="text-emerald-500" /> : <SparklesIcon size={14} />}
-                  <span>{copied ? 'Copied!' : 'Copy Text'}</span>
+                  {copied ? (
+                    <CheckIcon size={14} className="text-income" />
+                  ) : (
+                    <CopyIcon size={14} />
+                  )}
+                  <span>{copied ? 'Copied' : 'Copy Text'}</span>
                 </button>
 
                 <div className="flex items-center gap-2">
@@ -338,6 +377,7 @@ export function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                     type="submit"
                     variant="primary"
                     disabled={!message.trim()}
+                    className={!message.trim() ? '!opacity-100 !bg-surface-2 !text-ink-2 !border-line !shadow-none' : ''}
                   >
                     Send Email
                   </Button>

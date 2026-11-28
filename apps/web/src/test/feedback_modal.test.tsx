@@ -47,12 +47,18 @@ describe('FeedbackModal Component (WEB-5)', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders accessible dialog with pre-filled user email and diagnostic options when open', () => {
+  it('renders accessible dialog with pre-filled user email, unselected sentiment pills, and diagnostic options when open', () => {
     render(<FeedbackModal isOpen={true} onClose={mockOnClose} />);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Send Feedback')).toBeInTheDocument();
-    expect(screen.getByText('support@moneytracker.app')).toBeInTheDocument();
+    expect(screen.getByText(/Direct line to PocketLog support at/i)).toBeInTheDocument();
+    expect(screen.getByText('support@pocketlog.app')).toBeInTheDocument();
+
+    // Sentiment pills start unselected by default
+    expect(screen.getByRole('button', { name: /loving it/i })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /it is okay/i })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /needs work/i })).toHaveAttribute('aria-pressed', 'false');
 
     const emailInput = screen.getByLabelText(/your email/i) as HTMLInputElement;
     expect(emailInput.value).toBe('tester@example.com');
@@ -61,16 +67,22 @@ describe('FeedbackModal Component (WEB-5)', () => {
     expect(diagCheckbox.checked).toBe(true);
   });
 
-  it('updates category and satisfaction ratings on button clicks', () => {
+  it('updates category and toggles satisfaction ratings on button clicks', () => {
     render(<FeedbackModal isOpen={true} onClose={mockOnClose} />);
 
     const bugButton = screen.getByRole('button', { name: /bug report/i });
     fireEvent.click(bugButton);
+    expect(bugButton).toHaveAttribute('aria-pressed', 'true');
     expect(bugButton.className).toContain('text-accent');
 
     const needsWorkBtn = screen.getByRole('button', { name: /needs work/i });
     fireEvent.click(needsWorkBtn);
-    expect(needsWorkBtn.className).toContain('border-accent');
+    expect(needsWorkBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(needsWorkBtn.className).toContain('text-accent');
+
+    // Clicking again deselects optional sentiment
+    fireEvent.click(needsWorkBtn);
+    expect(needsWorkBtn).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('blocks submission and copy when textarea message is empty', () => {
@@ -95,7 +107,7 @@ describe('FeedbackModal Component (WEB-5)', () => {
 
     expect(window.open).toHaveBeenCalledTimes(1);
     const calledUrl = vi.mocked(window.open).mock.calls[0][0] as string;
-    expect(calledUrl).toContain('mailto:support@moneytracker.app');
+    expect(calledUrl).toContain('mailto:support@pocketlog.app');
     expect(calledUrl).toContain('Transactions%20tab%20loads%20very%20fast!');
     expect(calledUrl).toContain('App%20Version%3A%203.0.0');
 
@@ -123,6 +135,10 @@ describe('FeedbackModal Component (WEB-5)', () => {
     expect(writtenText).toContain('Export works great with CSV');
     expect(writtenText).toContain('tester@example.com');
     expect(writtenText).toContain('App Version: 3.0.0');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Copied$/i })).toBeInTheDocument();
+    });
 
     expect(mockShowToast).toHaveBeenCalledWith(
       expect.stringContaining('Feedback copied to clipboard'),
