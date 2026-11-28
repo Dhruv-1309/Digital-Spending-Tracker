@@ -15,13 +15,13 @@ describe('PWA Web App Manifest & Service Worker (PERF-9, PERF-14)', () => {
   it('manifest contains required PWA metadata according to W3C spec', () => {
     const manifest = JSON.parse(manifestRaw);
 
-    expect(manifest.name).toBe('MoneyTracker — Personal Spending Tracker');
-    expect(manifest.short_name).toBe('MoneyTracker');
+    expect(manifest.name).toBe('PocketLog — Track daily. Spend clearly.');
+    expect(manifest.short_name).toBe('PocketLog');
     expect(manifest.start_url).toBe('/');
     expect(manifest.scope).toBe('/');
     expect(manifest.display).toBe('standalone');
-    expect(manifest.theme_color).toBe('#2563EB');
-    expect(manifest.background_color).toBe('#FBF8F4');
+    expect(manifest.theme_color).toBe('#0E2A1F');
+    expect(manifest.background_color).toBe('#FAF7F2');
     expect(Array.isArray(manifest.categories)).toBe(true);
     expect(manifest.categories).toContain('finance');
   });

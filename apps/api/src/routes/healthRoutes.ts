@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../db/prisma.js';
 import { metricsStore } from '../middleware/metrics.js';
+import { logger } from '../utils/logger.js';
 
 export const healthRouter = Router();
 
@@ -20,11 +21,12 @@ healthRouter.get('/readyz', async (req, res) => {
       database: 'connected',
       metrics: metricsStore.getSummary(),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    logger.error({ err }, 'Readiness check database query failed');
     res.status(503).json({
       status: 'not_ready',
       database: 'disconnected',
-      error: err?.message || 'Database unreachable',
+      error: 'Database unreachable',
       metrics: metricsStore.getSummary(),
     });
   }

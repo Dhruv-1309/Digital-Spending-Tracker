@@ -66,7 +66,7 @@ test.describe('Autopay Recurring Plans Journey (QA-6 / BE-9 / CORE-1)', () => {
     }
 
     // Submit
-    const submitBtn = page.getByRole('button', { name: 'Add Recurring Plan' }).last();
+    const submitBtn = page.getByRole('button', { name: /Save Recurring Expense/i });
     await submitBtn.click();
 
     // Modal closes

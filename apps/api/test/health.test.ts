@@ -65,7 +65,7 @@ describe('Health Endpoints', () => {
     const res = await request(app).get('/api/docs');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
-    expect(res.text).toContain('MoneyTracker API Documentation');
+    expect(res.text).toContain('PocketLog API Documentation');
     expect(res.text).toContain('@scalar/api-reference');
     expect(res.headers['content-security-policy']).toContain('cdn.jsdelivr.net');
   });
@@ -76,6 +76,6 @@ describe('Health Endpoints', () => {
     expect(res.headers['content-type']).toContain('text/yaml');
     expect(res.headers['cache-control']).toContain('max-age=3600');
     expect(res.text).toContain('openapi: 3.1.0');
-    expect(res.text).toContain('title: MoneyTracker API');
+    expect(res.text).toContain('title: PocketLog API');
   });
 });

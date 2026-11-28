@@ -5,11 +5,12 @@ import { useConfirm } from '../../hooks/useConfirm';
 import { AmountInput } from '../ui/AmountInput';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { Dropdown } from '../ui/Dropdown';
+import { CreatableCombobox } from '../ui/CreatableCombobox';
 import { DatePicker } from '../ui/DatePicker';
 import { TextInput } from '../ui/TextInput';
 import { Button } from '../ui/Button';
-import { PlusIcon } from '../icons';
-import { getAllCategories } from '../../lib/categories';
+import { ArrowLeftIcon } from '../icons';
+import { getAllCategories, CATEGORY_ALIASES } from '../../lib/categories';
 import { validateTransactionForm } from '../../lib/validation';
 import { toUserFriendlyError } from '../../lib/errorMessages';
 import { logger } from '../../lib/logger';
@@ -63,9 +64,10 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
     }
   });
   const [description, setDescription] = useState<string>('');
-  const [customCatInput, setCustomCatInput] = useState<string>('');
-  const [showCustomCat, setShowCustomCat] = useState<boolean>(false);
+  const [openDropdown, setOpenDropdown] = useState<'date' | 'payment' | 'category' | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hasSubmitted, setHasSubmitted] = useState<boolean>(false);
+  const [amountTouched, setAmountTouched] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const [initialValues, setInitialValues] = useState({
@@ -84,10 +86,9 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
       category !== initialValues.category ||
       type !== initialValues.type ||
       paymentMethod !== initialValues.paymentMethod ||
-      date !== initialValues.date ||
-      customCatInput.trim().length > 0
+      date !== initialValues.date
     );
-  }, [amountStr, description, category, type, paymentMethod, date, customCatInput, initialValues]);
+  }, [amountStr, description, category, type, paymentMethod, date, initialValues]);
 
   // Warn before browser tab close / refresh if form is dirty
   useEffect(() => {
@@ -176,7 +177,11 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
       setCategory('');
     }
 
-    setErrors((prev) => ({ ...prev, type: '', category: '' }));
+    if (!hasSubmitted) {
+      setErrors({});
+    } else {
+      setErrors((prev) => ({ ...prev, type: '', category: '' }));
+    }
   };
 
   const validateField = (field: 'amount' | 'category' | 'date' | 'paymentMethod', val?: unknown) => {
@@ -199,27 +204,31 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
     }));
   };
 
-  const handleAddCustomCategory = async () => {
-    const trimmed = customCatInput.trim();
-    if (!trimmed) {
-      showToast('Please enter a category name.', 'warning');
-      return;
-    }
+  const handleCreateCategory = useCallback(
+    async (newCategoryName: string) => {
+      const trimmed = newCategoryName.trim();
+      if (!trimmed) {
+        showToast('Please enter a category name.', 'warning');
+        return false;
+      }
 
-    const success = await addCustomCategory(type, trimmed);
-    if (success) {
-      setCategory(trimmed);
-      setCustomCatInput('');
-      setShowCustomCat(false);
-      setErrors((prev) => ({ ...prev, category: '' }));
-      showToast(`Category "${trimmed}" added successfully.`, 'success');
-    } else {
+      const success = await addCustomCategory(type, trimmed);
+      if (success) {
+        setCategory(trimmed);
+        setErrors((prev) => ({ ...prev, category: '' }));
+        showToast(`Category "${trimmed}" added successfully.`, 'success');
+        return true;
+      }
       showToast(`Category "${trimmed}" already exists.`, 'info');
-    }
-  };
+      return false;
+    },
+    [addCustomCategory, type, showToast],
+  );
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    setHasSubmitted(true);
+    setOpenDropdown(null);
 
     let finalAmount = numericAmount;
     if (containsMathExpression(amountStr)) {
@@ -284,6 +293,8 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
       setNumericAmount(0);
       setDescription('');
       setDate(getTodayString());
+      setHasSubmitted(false);
+      setAmountTouched(false);
 
       if (onSuccess) {
         onSuccess();
@@ -299,20 +310,32 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
 
   return (
     <div id="add-transaction" className="tab-content active max-w-xl mx-auto">
-      <div className="bg-surface rounded-card border border-line p-6 shadow-1">
-        <div className="mb-6">
-          <h2 className="font-display text-2xl font-semibold text-ink">Add Transaction</h2>
-          <p className="text-sm text-ink-3 mt-1">Enter the details of your transaction below</p>
+      <div className="bg-surface rounded-card border border-line p-5 sm:p-6 shadow-1">
+        <div className="mb-3 flex items-center">
+          <button
+            id="backToTransactionsBtn"
+            type="button"
+            onClick={handleCancel}
+            className="group inline-flex items-center gap-1.5 -ml-2 px-2.5 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-btn text-sm font-medium text-ink-2 hover:text-ink hover:bg-surface-2 transition-[color,background-color,transform] duration-fast ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          >
+            <ArrowLeftIcon
+              size={16}
+              className="transition-transform duration-fast ease-out [@media(hover:hover)]:group-hover:-translate-x-0.5"
+              aria-hidden="true"
+            />
+            <span>Back</span>
+          </button>
         </div>
 
         <form
           id="transactionForm"
+          noValidate
           onSubmit={handleSubmit}
-          className="space-y-5"
+          className="space-y-4"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               const target = e.target as HTMLElement;
-              if (target.tagName !== 'BUTTON' && !showCustomCat) {
+              if (target.tagName !== 'BUTTON' && !openDropdown) {
                 e.preventDefault();
                 handleSubmit();
               }
@@ -323,6 +346,7 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
           <div>
             <SegmentedControl
               id="type"
+              fullWidth
               value={type}
               onChange={handleTypeChange}
               options={[
@@ -332,31 +356,48 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
             />
           </div>
 
-          {/* Amount Section */}
+          {/* Amount Hero */}
           <div>
             <AmountInput
               ref={amountRef}
               id="amount"
               label="Amount"
+              size="hero"
+              hideRequiredIndicator
+              aria-required="true"
               value={amountStr}
               onChange={(formatted, num) => {
                 setAmountStr(formatted);
                 setNumericAmount(num);
+                setAmountTouched(true);
                 if (errors.amount) validateField('amount', num);
               }}
-              onBlur={() => validateField('amount', numericAmount)}
+              onBlur={(e) => {
+                const movingToTypeToggle = Boolean(
+                  (e.relatedTarget as HTMLElement | null)?.closest('[role="radiogroup"]'),
+                );
+                if (
+                  !movingToTypeToggle &&
+                  (hasSubmitted || amountTouched || amountStr.trim() !== '')
+                ) {
+                  validateField('amount', numericAmount);
+                }
+              }}
               error={errors.amount}
               placeholder="0.00"
-              required
             />
           </div>
 
-          {/* Date Picker */}
-          <div>
+          {/* Date & Payment Method (Side-by-Side) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <DatePicker
               id="date"
               label="Date"
               value={date}
+              isOpen={openDropdown === 'date'}
+              onOpenChange={(open) =>
+                setOpenDropdown((prev) => (open ? 'date' : prev === 'date' ? null : prev))
+              }
               onChange={(newDate) => {
                 setDate(newDate);
                 if (errors.date) validateField('date', newDate);
@@ -364,88 +405,46 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
               hasError={Boolean(errors.date)}
               errorMessage={errors.date}
             />
-          </div>
 
-          {/* Category Dropdown & Custom Category */}
-          <div className="space-y-2">
-            <Dropdown
-              id="category"
-              label="Category"
-              value={category}
-              options={availableCategories}
-              placeholder="Select Category"
-              onChange={(val) => {
-                setCategory(val);
-                if (errors.category) validateField('category', val);
-              }}
-              hasError={Boolean(errors.category)}
-              errorMessage={errors.category}
-            />
-
-            {!showCustomCat ? (
-              <button
-                type="button"
-                onClick={() => setShowCustomCat(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline focus-visible:outline-none"
-              >
-                <PlusIcon size={13} />
-                <span>Add custom category</span>
-              </button>
-            ) : (
-              <div className="p-3 bg-surface-2/60 rounded-btn border border-line space-y-2">
-                <span className="text-caption font-medium text-ink-2 block">
-                  New {type} category:
-                </span>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    id="customCategory"
-                    placeholder="New category name"
-                    value={customCatInput}
-                    onChange={(e) => setCustomCatInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddCustomCategory();
-                      }
-                    }}
-                    className="flex-1 h-9 px-3 text-sm bg-surface rounded-btn border border-line focus:outline-none focus:border-accent"
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    onClick={handleAddCustomCategory}
-                  >
-                    Add
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="md"
-                    onClick={() => setShowCustomCat(false)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Payment Method Dropdown */}
-          <div>
             <Dropdown
               id="paymentMethod"
               label="Payment Method"
               value={paymentMethod}
               options={PAYMENT_METHODS}
               placeholder="Select Method"
+              isOpen={openDropdown === 'payment'}
+              onOpenChange={(open) =>
+                setOpenDropdown((prev) => (open ? 'payment' : prev === 'payment' ? null : prev))
+              }
               onChange={(val) => {
                 setPaymentMethod(val);
                 if (errors.paymentMethod) validateField('paymentMethod', val);
               }}
               hasError={Boolean(errors.paymentMethod)}
               errorMessage={errors.paymentMethod}
+            />
+          </div>
+
+          {/* Category Creatable Combobox */}
+          <div>
+            <CreatableCombobox
+              id="category"
+              label="Category"
+              value={category}
+              options={availableCategories}
+              aliases={CATEGORY_ALIASES}
+              placeholder="Search or create category"
+              isOpen={openDropdown === 'category'}
+              onOpenChange={(open) =>
+                setOpenDropdown((prev) => (open ? 'category' : prev === 'category' ? null : prev))
+              }
+              onChange={(val) => {
+                setCategory(val);
+                if (errors.category) validateField('category', val);
+              }}
+              onCreateOption={handleCreateCategory}
+              hasError={Boolean(errors.category)}
+              errorMessage={errors.category}
             />
           </div>
 
@@ -461,7 +460,7 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
           </div>
 
           {/* Submit & Cancel Buttons */}
-          <div className="pt-2 flex gap-3">
+          <div className="pt-1 flex gap-3">
             <Button
               id="submitTransactionBtn"
               type="submit"
@@ -470,15 +469,15 @@ export function AddTransactionTab({ onSuccess }: AddTransactionTabProps) {
               loading={isSubmitting}
               className="flex-1 justify-center"
             >
-              Save Transaction
+              {type === 'income' ? 'Save Income' : 'Save Expense'}
             </Button>
             <Button
               id="cancelTransactionBtn"
               type="button"
-              variant="ghost"
+              variant="secondary"
               size="lg"
               onClick={handleCancel}
-              className="justify-center"
+              className="justify-center border-line-strong"
             >
               Cancel
             </Button>

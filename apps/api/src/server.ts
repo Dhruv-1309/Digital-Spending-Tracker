@@ -7,7 +7,7 @@ import { createShutdownHandler } from './utils/shutdown.js';
 const app = createApp();
 
 const server = app.listen(config.port, async () => {
-  logger.info(`MoneyTracker API listening on port ${config.port} (${config.nodeEnv})`);
+  logger.info(`PocketLog API listening on port ${config.port} (${config.nodeEnv})`);
   await initJobScheduler();
 });
 

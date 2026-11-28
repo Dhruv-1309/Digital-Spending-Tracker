@@ -338,13 +338,154 @@ describe('Dirty Form Warning (UX-20)', () => {
       const amountInput = screen.getByRole('textbox', { name: /amount/i });
       fireEvent.change(amountInput, { target: { value: '600' } });
 
-      const submitBtn = screen.getByRole('button', { name: /save transaction/i });
+      const submitBtn = screen.getByRole('button', { name: /save expense/i });
       fireEvent.click(submitBtn);
 
       await waitFor(() => {
         expect(mockAddTransaction).toHaveBeenCalled();
         expect(mockShowConfirm).not.toHaveBeenCalled();
         expect(mockSetCurrentTab).toHaveBeenCalledWith('transactions');
+      });
+    });
+
+    it('updates primary CTA dynamically between Save Expense and Save Income without premature errors', () => {
+      render(
+        <ToastContext.Provider value={createMockToastContext()}>
+          <ConfirmContext.Provider value={createMockConfirmContext()}>
+            <TrackerContext.Provider value={createMockTrackerContext()}>
+              <AddTransactionTab />
+            </TrackerContext.Provider>
+          </ConfirmContext.Provider>
+        </ToastContext.Provider>,
+      );
+
+      expect(screen.getByRole('button', { name: /save expense/i })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      const incomeRadio = screen.getByRole('radio', { name: 'Income' });
+      fireEvent.click(incomeRadio);
+
+      expect(screen.getByRole('button', { name: /save income/i })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      const expenseRadio = screen.getByRole('radio', { name: 'Expense' });
+      fireEvent.click(expenseRadio);
+
+      expect(screen.getByRole('button', { name: /save expense/i })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows validation errors on empty submit', () => {
+      sessionStorage.removeItem('moneytracker_last_cat_expense');
+      render(
+        <ToastContext.Provider value={createMockToastContext()}>
+          <ConfirmContext.Provider value={createMockConfirmContext()}>
+            <TrackerContext.Provider value={createMockTrackerContext()}>
+              <AddTransactionTab />
+            </TrackerContext.Provider>
+          </ConfirmContext.Provider>
+        </ToastContext.Provider>,
+      );
+
+      const submitBtn = screen.getByRole('button', { name: /save expense/i });
+      fireEvent.click(submitBtn);
+
+      expect(screen.getByText('Please enter an amount greater than 0')).toBeInTheDocument();
+      expect(screen.getByText('Please select a category')).toBeInTheDocument();
+      expect(mockAddTransaction).not.toHaveBeenCalled();
+    });
+
+    it('navigates back to transactions when Back button is clicked on clean form', () => {
+      render(
+        <ToastContext.Provider value={createMockToastContext()}>
+          <ConfirmContext.Provider value={createMockConfirmContext()}>
+            <TrackerContext.Provider value={createMockTrackerContext()}>
+              <AddTransactionTab />
+            </TrackerContext.Provider>
+          </ConfirmContext.Provider>
+        </ToastContext.Provider>,
+      );
+
+      const backBtn = screen.getByRole('button', { name: /back/i });
+      fireEvent.click(backBtn);
+
+      expect(mockShowConfirm).not.toHaveBeenCalled();
+      expect(mockSetCurrentTab).toHaveBeenCalledWith('transactions');
+    });
+
+    it('enforces only one open popover at a time across Date, Payment Method, and Category', () => {
+      render(
+        <ToastContext.Provider value={createMockToastContext()}>
+          <ConfirmContext.Provider value={createMockConfirmContext()}>
+            <TrackerContext.Provider value={createMockTrackerContext()}>
+              <AddTransactionTab />
+            </TrackerContext.Provider>
+          </ConfirmContext.Provider>
+        </ToastContext.Provider>,
+      );
+
+      const dateTrigger = screen.getByRole('button', { name: /^Date,/i });
+      const paymentTrigger = screen.getByRole('combobox', { name: /^Payment Method,/i });
+      const categoryTrigger = screen.getByRole('combobox', { name: /^Category/i });
+
+      // Open Date
+      fireEvent.click(dateTrigger);
+      expect(dateTrigger).toHaveAttribute('aria-expanded', 'true');
+      expect(paymentTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(categoryTrigger).toHaveAttribute('aria-expanded', 'false');
+
+      // Click Payment Method -> Date closes, Payment Method opens
+      fireEvent.pointerDown(paymentTrigger);
+      fireEvent.click(paymentTrigger);
+      expect(dateTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(paymentTrigger).toHaveAttribute('aria-expanded', 'true');
+      expect(categoryTrigger).toHaveAttribute('aria-expanded', 'false');
+
+      // Click Category -> Payment Method closes, Category opens
+      fireEvent.pointerDown(categoryTrigger);
+      fireEvent.click(categoryTrigger);
+      expect(dateTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(paymentTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(categoryTrigger).toHaveAttribute('aria-expanded', 'true');
+
+      // Escape closes Category
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(categoryTrigger).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('creates a custom category via combobox and reverts unselected text on outside click', async () => {
+      const mockAddCustomCategory = vi.fn().mockResolvedValue(true);
+      render(
+        <ToastContext.Provider value={createMockToastContext()}>
+          <ConfirmContext.Provider value={createMockConfirmContext()}>
+            <TrackerContext.Provider
+              value={createMockTrackerContext({ addCustomCategory: mockAddCustomCategory })}
+            >
+              <AddTransactionTab />
+            </TrackerContext.Provider>
+          </ConfirmContext.Provider>
+        </ToastContext.Provider>,
+      );
+
+      const categoryInput = screen.getByRole('combobox', { name: /^Category/i }) as HTMLInputElement;
+      expect(categoryInput.value).toBe('Groceries');
+
+      // Typing half-finished text and clicking outside reverts to last selected value ("Groceries")
+      fireEvent.focus(categoryInput);
+      fireEvent.change(categoryInput, { target: { value: 'Cof' } });
+      expect(categoryInput.value).toBe('Cof');
+      fireEvent.pointerDown(document.body);
+      expect(categoryInput.value).toBe('Groceries');
+
+      // Typing genuinely new category shows + Create and persists on click
+      fireEvent.focus(categoryInput);
+      fireEvent.change(categoryInput, { target: { value: 'street food' } });
+      const createOpt = screen.getByRole('option', { name: /Create “Street Food”|Create "Street Food"/i });
+      fireEvent.click(createOpt);
+
+      await waitFor(() => {
+        expect(mockAddCustomCategory).toHaveBeenCalledWith('expense', 'Street Food');
+        expect(categoryInput.value).toBe('Street Food');
       });
     });
   });

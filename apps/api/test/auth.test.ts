@@ -1,12 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
+import admin from 'firebase-admin';
 import { createApp } from '../src/app.js';
 import { setupInMemoryPrisma, inMemoryDb } from './testDb.js';
 import { requestIdMiddleware } from '../src/middleware/requestId.js';
 import { authMiddleware } from '../src/middleware/auth.js';
 import { createUserRateLimiter } from '../src/middleware/rateLimiter.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
+import { config } from '../src/config/index.js';
+import { MAX_SESSION_AGE_SECONDS } from '../src/services/firebaseAuth.js';
 
 describe('Authentication & Identity Middleware (BE-1.1, BE-1.2)', () => {
   const app = createApp();
@@ -46,6 +49,20 @@ describe('Authentication & Identity Middleware (BE-1.1, BE-1.2)', () => {
   });
 
   describe('POST /auth/register signup rate limiting', () => {
+    const originalTurnstileSecret = process.env.TURNSTILE_SECRET_KEY;
+
+    beforeEach(() => {
+      delete process.env.TURNSTILE_SECRET_KEY;
+    });
+
+    afterEach(() => {
+      if (originalTurnstileSecret !== undefined) {
+        process.env.TURNSTILE_SECRET_KEY = originalTurnstileSecret;
+      } else {
+        delete process.env.TURNSTILE_SECRET_KEY;
+      }
+    });
+
     it('permits initial valid registration requests with 200', async () => {
       const res = await request(app)
         .post('/auth/register')
@@ -125,6 +142,78 @@ describe('Authentication & Identity Middleware (BE-1.1, BE-1.2)', () => {
         .set('X-Forwarded-For', sharedIp);
       expect(allowedUserB.status).toBe(200);
       expect(allowedUserB.body.ok).toBe(true);
+    });
+  });
+
+  describe('Red-Team Hardening Guards', () => {
+    it('rejects test-token-* auth bypass when NODE_ENV is production', async () => {
+      const originalEnv = config.nodeEnv;
+      config.nodeEnv = 'production';
+      try {
+        const res = await request(app)
+          .get('/api/v1/me')
+          .set('Authorization', 'Bearer test-token-attacker');
+        expect(res.status).toBe(401);
+        expect(res.body.error.code).toBe('UNAUTHORIZED');
+      } finally {
+        config.nodeEnv = originalEnv;
+      }
+    });
+
+    it('does not allow wildcard Vercel preview subdomains in CORS', async () => {
+      const originalEnv = config.nodeEnv;
+      config.nodeEnv = 'production';
+      try {
+        const res = await request(app)
+          .get('/healthz')
+          .set('Origin', 'https://digital-spending-tracker-evil.vercel.app');
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      } finally {
+        config.nodeEnv = originalEnv;
+      }
+    });
+
+    it('rejects malformed JSON body, invalid UUID params, and invalid sync cursor with 400', async () => {
+      const badJsonRes = await request(app)
+        .post('/api/v1/transactions')
+        .set('Authorization', 'Bearer test-token-sec-user')
+        .set('Content-Type', 'application/json')
+        .send('{"type":');
+      expect(badJsonRes.status).toBe(400);
+
+      const badIdRes = await request(app)
+        .patch('/api/v1/transactions/not-a-uuid')
+        .set('Authorization', 'Bearer test-token-sec-user')
+        .send({ amountPaise: 500 });
+      expect(badIdRes.status).toBe(400);
+
+      const badCursorRes = await request(app)
+        .get('/api/v1/sync/changes?cursor=not-a-date')
+        .set('Authorization', 'Bearer test-token-sec-user');
+      expect(badCursorRes.status).toBe(400);
+    });
+
+    it('rejects Firebase tokens whose auth_time exceeds 15 days with 401 SESSION_EXPIRED', async () => {
+      const verifyMock = vi.fn().mockResolvedValue({
+        uid: 'expired-uid-1',
+        email: 'expired@example.com',
+        auth_time: Math.floor(Date.now() / 1000) - MAX_SESSION_AGE_SECONDS - 60,
+        firebase: { sign_in_provider: 'password' },
+      });
+      const authSpy = vi.spyOn(admin, 'auth').mockReturnValue({
+        verifyIdToken: verifyMock,
+      } as unknown as admin.auth.Auth);
+
+      try {
+        const res = await request(app)
+          .get('/api/v1/me')
+          .set('Authorization', 'Bearer real-looking-expired-jwt');
+        expect(res.status).toBe(401);
+        expect(res.body.error.code).toBe('SESSION_EXPIRED');
+        expect(res.body.error.message).toMatch(/15 days/i);
+      } finally {
+        authSpy.mockRestore();
+      }
     });
   });
 });

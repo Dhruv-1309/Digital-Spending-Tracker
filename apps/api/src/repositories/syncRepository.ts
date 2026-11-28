@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { AppError } from '../middleware/errorHandler.js';
 
 export class SyncRepository {
   async getChangesSince(
@@ -16,6 +17,9 @@ export class SyncRepository {
   }> {
     const newCursor = new Date().toISOString();
     const sinceDate = cursor ? new Date(cursor) : new Date(0);
+    if (Number.isNaN(sinceDate.getTime())) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid sync cursor format.');
+    }
 
     const [
       updatedTransactions,

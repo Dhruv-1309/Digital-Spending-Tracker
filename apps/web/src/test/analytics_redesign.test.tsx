@@ -34,6 +34,7 @@ vi.mock('react-chartjs-2', () => ({
           label: d.label,
           data: d.data,
           backgroundColor: d.backgroundColor,
+          maxBarThickness: d.maxBarThickness,
           borderRadius: d.borderRadius,
         })),
       )}
@@ -181,7 +182,7 @@ describe('Phase 7: Analytics Screen Redesign', () => {
       };
       // Total = 7000; Max = 3500 on '14 Oct'; share = 50.0%
       const insight = getDailyExpensesInsight(dailyData);
-      expect(insight).toContain('Highest single-day spending was ₹3,500 on 14 Oct');
+      expect(insight).toContain('Highest single-day spending was ₹3,500.00 on 14 Oct');
       expect(insight).toContain('50.0% of period expenses');
     });
 
@@ -201,7 +202,7 @@ describe('Phase 7: Analytics Screen Redesign', () => {
       };
       // Total = 7000; Top = Shopping at 3500 (50.0%)
       const insight = getCategoryExpensesInsight(catData);
-      expect(insight).toBe('Top category is Shopping at ₹3,500 (50.0% of total expenses).');
+      expect(insight).toBe('Top category is Shopping at ₹3,500.00 (50.0% of total expenses).');
     });
 
     it('getCategoryExpensesInsight handles empty data', () => {
@@ -218,7 +219,7 @@ describe('Phase 7: Analytics Screen Redesign', () => {
         forecastDates: ['16 Oct', '17 Oct', '18 Oct', '19 Oct', '20 Oct', '21 Oct', '22 Oct'],
       };
       const insight = getForecastInsight(forecast);
-      expect(insight).toBe('Projected 7-day spending is ₹7,000 (₹1,000/day) with high confidence.');
+      expect(insight).toBe('Projected 7-day spending is ₹7,000.00 (₹1,000.00/day) with high confidence.');
     });
 
     it('getForecastInsight handles empty forecast dates', () => {
@@ -264,8 +265,8 @@ describe('Phase 7: Analytics Screen Redesign', () => {
         isEmpty: false,
       };
       const insight = getWeekdayExpensesInsight(weekdayData);
-      expect(insight).toContain('You tend to spend most on Wednesdays (₹3,500)');
-      expect(insight).toContain('least on Saturdays (₹0)');
+      expect(insight).toContain('You tend to spend most on Wednesdays (₹3,500.00)');
+      expect(insight).toContain('least on Saturdays (₹0.00)');
       expect(insight).toContain('Consider budgeting more carefully on Wednesdays.');
     });
   });
@@ -320,6 +321,31 @@ describe('Phase 7: Analytics Screen Redesign', () => {
       fireEvent.click(thisMonth);
       expect(thisMonth).toHaveAttribute('aria-checked', 'false');
     });
+
+    it('enforces whitespace-nowrap on preset labels and allows only one dropdown open at a time', () => {
+      const tracker = createMockTracker();
+      render(
+        <TrackerContext.Provider value={tracker}>
+          <AnalyticsTab />
+        </TrackerContext.Provider>,
+      );
+
+      for (const label of ['This Week', 'This Month', 'Last 30 Days']) {
+        const radio = screen.getByRole('radio', { name: label });
+        expect(radio.className).toContain('whitespace-nowrap');
+      }
+
+      const periodTrigger = screen.getByRole('combobox', { name: /Monthly/i });
+      const monthTrigger = screen.getByRole('combobox', { name: /October/i });
+
+      fireEvent.click(periodTrigger);
+      expect(periodTrigger).toHaveAttribute('aria-expanded', 'true');
+      expect(monthTrigger).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(monthTrigger);
+      expect(monthTrigger).toHaveAttribute('aria-expanded', 'true');
+      expect(periodTrigger).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   /* ==========================================================================
@@ -341,12 +367,18 @@ describe('Phase 7: Analytics Screen Redesign', () => {
       const datasets = JSON.parse(dailyChart.getAttribute('data-datasets') || '[]');
       expect(datasets.length).toBeGreaterThan(0);
       expect(datasets[0].label).toBe('Daily Expenses');
+      expect(datasets[0].maxBarThickness).toBe(48);
       expect(datasets[0].borderRadius).toEqual({
         topLeft: 6,
         topRight: 6,
         bottomLeft: 0,
         bottomRight: 0,
       });
+
+      // Redundant pills and leaked badges removed
+      expect(screen.queryByText('Trend by day')).not.toBeInTheDocument();
+      expect(screen.queryByText('Distribution')).not.toBeInTheDocument();
+      expect(screen.queryByText('DIFF-4')).not.toBeInTheDocument();
 
       // Visually hidden data table
       expect(screen.getByText('Daily Expenses Table')).toBeInTheDocument();
@@ -457,7 +489,7 @@ describe('Phase 7: Analytics Screen Redesign', () => {
      8. Weekday Heatmap (Item 8)
      ========================================================================== */
   describe('Weekday Heatmap', () => {
-    it('renders weekday bars colored from accent-tint to accent with insight sentence', () => {
+    it('renders weekday bars with forest-green/mint scale (no royal blue), maxBarThickness 48, and insight sentence', () => {
       const tracker = createMockTracker();
       render(
         <TrackerContext.Provider value={tracker}>
@@ -466,6 +498,16 @@ describe('Phase 7: Analytics Screen Redesign', () => {
       );
 
       expect(screen.getByText('Spending Heatmap - Day of Week Analysis')).toBeInTheDocument();
+
+      const barCharts = screen.getAllByTestId('mock-bar-chart');
+      const heatmapChart = barCharts[1];
+      const datasets = JSON.parse(heatmapChart.getAttribute('data-datasets') || '[]');
+      expect(datasets[0].maxBarThickness).toBe(48);
+      const bgColors: string[] = datasets[0].backgroundColor || [];
+      expect(bgColors.length).toBe(7);
+      // Zero royal blue (#2A4FD6 -> rgb(42, 79, 214))
+      expect(bgColors).not.toContain('rgb(42, 79, 214)');
+      expect(bgColors).not.toContain('rgb(230, 235, 251)');
 
       // Insight sentence underneath
       expect(screen.getByText(/You tend to spend most on/i)).toBeInTheDocument();
@@ -541,14 +583,24 @@ describe('Phase 7: Analytics Screen Redesign', () => {
       const netEl = document.getElementById('analyticsNet');
       const countEl = document.getElementById('analyticsCount');
 
-      expect(incomeEl?.textContent?.replace(/[₹,]/g, '').trim()).toBe(
-        String(expectedSummary.income),
+      expect(incomeEl?.textContent?.trim()).toMatch(/₹[\d,]+\.\d{2}$/);
+      expect(expensesEl?.textContent?.trim()).toMatch(/₹[\d,]+\.\d{2}$/);
+      expect(netEl?.textContent?.trim()).toMatch(/₹[\d,]+\.\d{2}$/);
+      expect(Number(incomeEl?.textContent?.replace(/[₹,]/g, '').trim())).toBe(
+        expectedSummary.income,
       );
-      expect(expensesEl?.textContent?.replace(/[₹,]/g, '').trim()).toBe(
-        String(expectedSummary.expenses),
+      expect(Number(expensesEl?.textContent?.replace(/[₹,]/g, '').trim())).toBe(
+        expectedSummary.expenses,
       );
-      expect(netEl?.textContent?.replace(/[₹,]/g, '').trim()).toBe(String(expectedSummary.net));
+      expect(Number(netEl?.textContent?.replace(/[₹,]/g, '').trim())).toBe(expectedSummary.net);
       expect(countEl?.textContent?.trim()).toBe(String(expectedSummary.count));
+
+      // Verify Avg Daily Spend and Predicted Daily SMA round repeating decimals to 2 decimal places
+      const tsStatsEl = document.getElementById('timeSeriesStats');
+      expect(tsStatsEl).toBeInTheDocument();
+      // sampleTransactions span 8 days (7500 / 8 = 937.50)
+      expect(tsStatsEl).toHaveTextContent('₹937.50');
+      expect(tsStatsEl?.textContent).not.toMatch(/\.\d{3,}/);
     });
 
     it('daily, category, SMA forecast, runway, and weekday figures equal underlying calculations', () => {

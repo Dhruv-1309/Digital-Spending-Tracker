@@ -10,6 +10,7 @@ import { SegmentedControl } from '../ui/SegmentedControl';
 import { Dropdown } from '../ui/Dropdown';
 import { generateSampleData } from '../../lib/sampleData';
 import { getLocalDateString } from '../../lib/formatters';
+import { BrandLogo } from '../common/BrandLogo';
 import {
   SparklesIcon,
   CheckIcon,
@@ -237,11 +238,9 @@ export function OnboardingModal({ isOpen, onClose, onComplete }: OnboardingModal
           <div className="flex items-start justify-between p-6 border-b border-line bg-surface-2/40">
             <div>
               <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-chip bg-accent-tint text-accent">
-                  <SparklesIcon size={18} />
-                </span>
+                <BrandLogo variant="icon" size="sm" alt="" />
                 <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                  Welcome to MoneyTracker
+                  Welcome to PocketLog
                 </span>
               </div>
               <h2

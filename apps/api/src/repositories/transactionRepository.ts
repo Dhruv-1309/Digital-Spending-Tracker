@@ -14,6 +14,7 @@ export interface CreateTransactionRepoInput {
   date: string; // YYYY-MM-DD
   autopayId?: string | null;
   autopayPeriod?: string | null;
+  importHash?: string | null;
 }
 
 export interface ListTransactionsFilter {
@@ -75,6 +76,7 @@ export class TransactionRepository {
         anomalyZ: anomalyZ != null ? new Prisma.Decimal(anomalyZ) : null,
         autopayId: data.autopayId,
         autopayPeriod: data.autopayPeriod,
+        importHash: data.importHash ?? null,
       },
     });
   }
@@ -307,19 +309,7 @@ export class TransactionRepository {
         paymentMethod: row.paymentMethod,
         description: row.description,
         date: row.date,
-      });
-
-      // Update the record with its importHash
-      // (or create with importHash)
-      await prisma.transaction.updateMany({
-        where: {
-          userId,
-          deletedAt: null,
-          category: row.category,
-          amountPaise: BigInt(row.amountPaise),
-          importHash: null,
-        },
-        data: { importHash: hash },
+        importHash: hash,
       });
 
       imported += 1;

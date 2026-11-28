@@ -5,6 +5,7 @@ export * from './formatIndianGrouping';
 export * from './categoryColors';
 export * from './SegmentedControl';
 export * from './Dropdown';
+export * from './CreatableCombobox';
 export * from './DatePicker';
 export * from './DayOfMonthPicker';
 export * from './Card';

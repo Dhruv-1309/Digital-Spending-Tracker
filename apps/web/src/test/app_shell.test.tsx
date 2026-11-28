@@ -153,8 +153,8 @@ describe('Phase 3: AppShell & Navigation', () => {
       expect(sidebar).toHaveClass('w-[256px]');
 
       // Logo and brand text
-      expect(screen.getByText('MoneyTracker')).toBeInTheDocument();
-      expect(screen.getByText('Personal Finance')).toBeInTheDocument();
+      expect(screen.getByText('PocketLog')).toBeInTheDocument();
+      expect(screen.getByText('Track daily. Spend clearly.')).toBeInTheDocument();
 
       // Nav items in desktop rail: Dashboard, Transactions, Autopay, Analytics
       const desktopNav = screen.getByRole('navigation', { name: /Desktop Navigation/i });
@@ -336,6 +336,33 @@ describe('Phase 3: AppShell & Navigation', () => {
       // Add transaction button
       const addBtn = screen.getByRole('button', { name: /Add transaction/i });
       expect(addBtn).toBeInTheDocument();
+    });
+
+    it('hides topbar Add transaction button when already on add-transaction', () => {
+      renderWithProviders(
+        <AppShell onOpenProfile={vi.fn()}>
+          <div>Page Content</div>
+        </AppShell>,
+        mockUser,
+        { currentTab: 'add-transaction' },
+      );
+
+      expect(screen.getByRole('heading', { name: 'Add Transaction' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Add transaction/i })).not.toBeInTheDocument();
+    });
+
+    it('renders topbar Add transaction as secondary bordered on autopay so page CTA stays primary', () => {
+      renderWithProviders(
+        <AppShell onOpenProfile={vi.fn()}>
+          <div>Page Content</div>
+        </AppShell>,
+        mockUser,
+        { currentTab: 'autopay', autopays: [] },
+      );
+
+      const addBtn = screen.getByRole('button', { name: /Add transaction/i });
+      expect(addBtn).toHaveClass('bg-surface', 'border-line-strong');
+      expect(addBtn).not.toHaveClass('bg-accent');
     });
 
     it('clicking Add transaction calls setCurrentTab("add-transaction")', () => {

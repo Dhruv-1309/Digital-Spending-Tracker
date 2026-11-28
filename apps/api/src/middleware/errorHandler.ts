@@ -35,6 +35,33 @@ export function errorHandler(
     return;
   }
 
+  // Handle malformed JSON payloads from body-parser
+  if (
+    err?.type === 'entity.parse.failed' ||
+    (err instanceof SyntaxError && (err as SyntaxError & { status?: number }).status === 400)
+  ) {
+    res.status(400).json({
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Invalid JSON request payload.',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  // Handle Prisma invalid input / malformed UUID (P2023)
+  if (err?.code === 'P2023') {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid identifier or parameter format.',
+        requestId,
+      },
+    });
+    return;
+  }
+
   // Handle Zod error if caught unhandled
   if (err?.name === 'ZodError') {
     res.status(400).json({

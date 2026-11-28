@@ -172,7 +172,7 @@ describe('Weekly Financial Summary Email Digest (DIFF-9 / X-3)', () => {
 
     // HTML Rendering Check
     const html = renderWeeklyDigestHtml(digest, 'bob@example.com', 'Bob');
-    expect(html).toContain('MoneyTracker');
+    expect(html).toContain('PocketLog');
     expect(html).toContain('Hello Bob,');
     expect(html).toContain('Food');
     expect(html).toContain('bob@example.com');
@@ -183,7 +183,7 @@ describe('Weekly Financial Summary Email Digest (DIFF-9 / X-3)', () => {
 
     // Plain Text Rendering Check
     const text = renderWeeklyDigestText(digest, 'bob@example.com', 'Bob');
-    expect(text).toContain('MONEYTRACKER WEEKLY FINANCIAL SUMMARY');
+    expect(text).toContain('POCKETLOG WEEKLY FINANCIAL SUMMARY');
     expect(text).toContain('Total Spent (Past 7 Days):');
     expect(text).toContain('Food');
     expect(text).toContain('bob@example.com');
@@ -256,5 +256,55 @@ describe('Weekly Financial Summary Email Digest (DIFF-9 / X-3)', () => {
     expect(result.totalEligibleUsers).toBeGreaterThanOrEqual(2);
     expect(result.processedCount).toBeGreaterThanOrEqual(2);
     expect(result.failedCount).toBe(0);
+  });
+
+  it('HTML-escapes user names, emails, categories, and autopay names in digest HTML', async () => {
+    const userId = randomUUID();
+    await prisma.user.create({
+      data: {
+        id: userId,
+        firebaseUid: 'uid-xss-digest',
+        email: 'xss+"><script>@example.com',
+        displayName: '<img src=x onerror=alert(1)>',
+        authMethod: 'password',
+      },
+    });
+
+    await prisma.transaction.create({
+      data: {
+        userId,
+        type: 'expense',
+        amountPaise: BigInt(10000),
+        category: '<script>alert("cat")</script>',
+        paymentMethod: 'upi',
+        description: 'Test',
+        txnDate: new Date('2026-11-12'),
+      },
+    });
+
+    await prisma.autopayPlan.create({
+      data: {
+        userId,
+        name: '<svg onload=alert(2)>',
+        type: 'expense',
+        amountPaise: BigInt(50000),
+        category: 'Utilities',
+        day: 17,
+        frequency: 'monthly',
+        isActive: true,
+      },
+    });
+
+    const digest = await compileUserWeeklyDigest(userId, new Date('2026-11-15'));
+    expect(digest).not.toBeNull();
+    if (!digest) return;
+
+    const html = renderWeeklyDigestHtml(digest, 'xss+"><script>@example.com', '<img src=x onerror=alert(1)>');
+    expect(html).not.toContain('<img src=x onerror=alert(1)>');
+    expect(html).not.toContain('<script>alert("cat")</script>');
+    expect(html).not.toContain('<svg onload=alert(2)>');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).toContain('&lt;script&gt;alert(&quot;cat&quot;)&lt;/script&gt;');
+    expect(html).toContain('&lt;svg onload=alert(2)&gt;');
   });
 });

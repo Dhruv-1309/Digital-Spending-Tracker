@@ -76,7 +76,6 @@ export function Toast({ toast, onDismiss, className = '' }: ToastProps) {
           const next = prev - delta;
           if (next <= 0) {
             clearInterval(interval);
-            onDismiss(toast.id);
             return 0;
           }
           return next;
@@ -85,7 +84,13 @@ export function Toast({ toast, onDismiss, className = '' }: ToastProps) {
     }, 25);
 
     return () => clearInterval(interval);
-  }, [isPaused, duration, onDismiss, toast.id]);
+  }, [isPaused, duration]);
+
+  useEffect(() => {
+    if (timeLeft <= 0) {
+      onDismiss(toast.id);
+    }
+  }, [timeLeft, onDismiss, toast.id]);
 
   const progress = Math.max(0, Math.min(1, timeLeft / duration));
 

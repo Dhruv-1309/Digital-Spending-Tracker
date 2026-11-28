@@ -8,7 +8,7 @@ export interface AboutPageProps {
 export function AboutPage({ onBack }: AboutPageProps) {
   return (
     <LegalLayout
-      title="About MoneyTracker"
+      title="About PocketLog"
       subtitle="The privacy-first, owned personal finance engine built for clarity, control, and computational integrity."
       lastUpdated="November 8, 2026"
       onBack={onBack}
@@ -19,12 +19,12 @@ export function AboutPage({ onBack }: AboutPageProps) {
           1. Mission & Philosophy
         </h2>
         <p>
-          MoneyTracker was engineered as an antidote to proprietary personal finance apps that compromise user privacy
+          PocketLog was engineered as an antidote to proprietary personal finance apps that compromise user privacy
           through bank account scrapers, invasive SMS screen-reading permissions, and targeted financial marketing.
         </p>
         <p>
           We believe personal financial data should remain strictly confidential, verifiable, and within your direct control.
-          MoneyTracker operates on three non-negotiable principles:
+          PocketLog operates on three non-negotiable principles:
         </p>
         <ul className="list-disc pl-5 space-y-1.5 text-ink-2">
           <li><strong>Zero Credential Access:</strong> We never request your net banking credentials, OTPs, or debit card pins.</li>
@@ -40,12 +40,12 @@ export function AboutPage({ onBack }: AboutPageProps) {
         </h2>
         <p>
           Traditional trackers store your plaintext statements on central corporate servers where employees or third-party advertisers can inspect them.
-          MoneyTracker leverages standard client-side Web Crypto algorithms:
+          PocketLog leverages standard client-side Web Crypto algorithms:
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <div className="p-3.5 rounded-card border border-line bg-surface-2/50 space-y-1">
             <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-              <CheckIcon size={14} className="text-positive" /> AES-GCM 256-Bit Encryption
+              <CheckIcon size={14} className="text-income" /> AES-GCM 256-Bit Encryption
             </span>
             <p className="text-xs text-ink-3">
               Client backups are encrypted locally with PBKDF2 (100,000 iterations) and 256-bit AES-GCM before ever leaving your device.
@@ -53,7 +53,7 @@ export function AboutPage({ onBack }: AboutPageProps) {
           </div>
           <div className="p-3.5 rounded-card border border-line bg-surface-2/50 space-y-1">
             <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-              <CheckIcon size={14} className="text-positive" /> Zero Tracking Telemetry
+              <CheckIcon size={14} className="text-income" /> Zero Tracking Telemetry
             </span>
             <p className="text-xs text-ink-3">
               Zero Google Analytics, Facebook Pixels, marketing cookies, or user fingerprinting scripts are loaded in our production bundles.
@@ -68,7 +68,7 @@ export function AboutPage({ onBack }: AboutPageProps) {
           3. Open Technology Stack
         </h2>
         <p>
-          MoneyTracker is built on modern, open, and audit-friendly web technologies:
+          PocketLog is built on modern, open, and audit-friendly web technologies:
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border border-line rounded-card">
@@ -113,7 +113,7 @@ export function AboutPage({ onBack }: AboutPageProps) {
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-ink">4. Licensing & Source Code</h2>
         <p>
-          MoneyTracker is free and open-source software distributed under the permissive <strong>MIT License</strong>.
+          PocketLog is free and open-source software distributed under the permissive <strong>MIT License</strong>.
           Users are free to run personal instances, audit all client/server algorithms, or export their data at any time without vendor lock-in.
         </p>
       </section>

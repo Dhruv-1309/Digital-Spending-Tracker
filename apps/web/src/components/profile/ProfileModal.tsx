@@ -3,10 +3,11 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../hooks/useConfirm';
 import { useToast } from '../../hooks/useToast';
 import { toUserFriendlyError } from '../../lib/errorMessages';
+import { validatePassword } from '../../lib/validation';
 import { navigateTo } from '../../lib/routes';
+import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { TextInput } from '../ui/TextInput';
-import { Card } from '../ui/Card';
 import {
   XIcon,
   UserIcon,
@@ -34,20 +35,74 @@ export interface ProfileModalProps {
   onClose: () => void;
 }
 
+type ProfileTab = 'account' | 'security' | 'preferences';
+
+const PROFILE_TABS: { id: ProfileTab; label: string }[] = [
+  { id: 'account', label: 'Account' },
+  { id: 'security', label: 'Security' },
+  { id: 'preferences', label: 'Preferences' },
+];
+
+function parseDateValue(raw?: string | null): { date: Date; dateOnly: boolean } | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '-') return null;
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const [, year, month, day] = dateOnlyMatch;
+    const localDate = new Date(Number(year), Number(month) - 1, Number(day));
+    return Number.isNaN(localDate.getTime()) ? null : { date: localDate, dateOnly: true };
+  }
+
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : { date: parsed, dateOnly: false };
+}
+
+function formatMemberDate(raw?: string | null): string {
+  const parsed = parseDateValue(raw);
+  if (!parsed) return raw?.trim() || '-';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed.date);
+}
+
+function formatLastSignIn(raw?: string | null): string {
+  const parsed = parseDateValue(raw);
+  if (!parsed) return raw?.trim() || '-';
+
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed.date);
+
+  if (parsed.dateOnly) {
+    return datePart;
+  }
+
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(parsed.date);
+
+  return `${datePart}, ${timePart}`;
+}
+
 /**
- * ProfileModal (Phase 8: Profile Redesign - SPEC Section 6)
- *
- * 1. An avatar circle with the initial.
- * 2. Display name editable in place (save and cancel).
- * 3. Registration metadata and provider shown as read-only rows.
- * 4. A Change password card.
- * 5. A separate Danger zone card for account deletion that uses the existing
- *    ConfirmDialog and the same deletion logic.
+ * ProfileModal
+ * Three-tab settings dialog (Account | Security | Preferences) using flat sections
+ * with 1px hairline dividers and locked DESIGN.md tokens.
  */
 export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
   const { user, updateDisplayName, updatePassword, deleteAccount, reauthenticate } = useAuth();
   const { showConfirm } = useConfirm();
   const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<ProfileTab>('account');
 
   // Display Name editable in place
   const [isEditingName, setIsEditingName] = useState(false);
@@ -67,7 +122,7 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
   const [is2FAEnabled, setIs2FAEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
-      const email = user?.email || 'user@moneytracker.local';
+      const email = user?.email || 'user@pocketlog.local';
       const saved = localStorage.getItem(`mt_2fa_${email.toLowerCase()}`);
       return saved ? JSON.parse(saved).enabled === true : false;
     } catch {
@@ -80,7 +135,9 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     if (typeof window === 'undefined') return false;
     return localStorage.getItem('mt_weekly_digest_opt_in') === 'true';
   });
+
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
 
   // Re-authentication state for sensitive operations (AUTH-10)
   const [reauthAction, setReauthAction] = useState<'update-password' | 'delete-account' | null>(null);
@@ -88,10 +145,14 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
   const [reauthError, setReauthError] = useState<string | null>(null);
   const [reauthLoading, setReauthLoading] = useState(false);
 
-  // Preserve and restore focus on open/close
+  // Preserve and restore focus on open/close, and reset tab state on open
   useEffect(() => {
     if (isOpen) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
+      setActiveTab('account');
+      setIsEditingName(false);
+      setPassError(null);
+      setPassSuccess(null);
     } else if (previousFocusRef.current) {
       previousFocusRef.current.focus();
       previousFocusRef.current = null;
@@ -105,22 +166,66 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     }
   }, [user?.displayName]);
 
-  // Handle Escape key to close modal
+  // Sync 2FA status when user email changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const email = user?.email || 'user@pocketlog.local';
+      const saved = localStorage.getItem(`mt_2fa_${email.toLowerCase()}`);
+      setIs2FAEnabled(saved ? JSON.parse(saved).enabled === true : false);
+    } catch {
+      setIs2FAEnabled(false);
+    }
+  }, [user?.email, isOpen]);
+
+  // Handle Escape key to close top-most layer only
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
+      if (e.key !== 'Escape') return;
+      if (isCategorySettingsOpen || isTwoFactorOpen) return;
+      e.preventDefault();
+      if (reauthAction) {
+        setReauthAction(null);
+        setCurrentPassword('');
+        setReauthError(null);
+        return;
       }
+      onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, isCategorySettingsOpen, isTwoFactorOpen, reauthAction]);
 
   if (!isOpen || !user) return null;
 
   const initial = (user.displayName?.[0] || user.email?.[0] || 'U').toUpperCase();
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = PROFILE_TABS.findIndex((t) => t.id === activeTab);
+    let nextIndex = currentIndex;
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      nextIndex = (currentIndex + 1) % PROFILE_TABS.length;
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      nextIndex = (currentIndex - 1 + PROFILE_TABS.length) % PROFILE_TABS.length;
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      nextIndex = PROFILE_TABS.length - 1;
+    }
+
+    if (nextIndex !== currentIndex) {
+      const nextTab = PROFILE_TABS[nextIndex];
+      setActiveTab(nextTab.id);
+      const nextBtn = tabListRef.current?.querySelector<HTMLButtonElement>(`[data-tab="${nextTab.id}"]`);
+      nextBtn?.focus();
+    }
+  };
 
   const handleSaveDisplayName = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,6 +261,12 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
 
     if (newPassword !== confirmPassword) {
       setPassError('Passwords do not match.');
+      return;
+    }
+
+    const strengthCheck = validatePassword(newPassword);
+    if (!strengthCheck.isValid) {
+      setPassError(strengthCheck.error || 'Please choose a stronger password.');
       return;
     }
 
@@ -269,62 +380,37 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
   return (
     <div
       id="profileModal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-ink/50 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/55 backdrop-blur-sm overflow-y-auto modal-scroll"
       role="dialog"
       aria-modal="true"
       aria-labelledby="profileTitle"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isCategorySettingsOpen && !isTwoFactorOpen && !reauthAction) {
+          onClose();
+        }
+      }}
     >
-      <div className="relative bg-surface rounded-card border border-line shadow-3 w-full max-w-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+      <div className="relative bg-surface rounded-modal border border-line shadow-3 w-full max-w-xl overflow-hidden my-auto max-h-[90vh] flex flex-col animate-scaleIn">
         {/* Modal Header */}
-        <div className="relative overflow-hidden p-5 sm:p-6 border-b border-line flex items-center justify-between bg-surface shrink-0">
-          {/* Subtle decorative Haikei fluid geometry background overlay */}
-          <div
-            className="absolute -top-10 -right-10 w-64 h-36 pointer-events-none select-none opacity-25 dark:opacity-10 overflow-hidden"
-            aria-hidden="true"
-          >
-            <svg
-              viewBox="0 0 400 200"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-full h-full object-cover"
-            >
-              <path
-                d="M0 70C110 30 190 130 290 80C340 50 370 70 400 75V200H0V70Z"
-                fill="url(#profile-wave-grad)"
-                opacity="0.6"
-              />
-              <defs>
-                <linearGradient
-                  id="profile-wave-grad"
-                  x1="0"
-                  y1="0"
-                  x2="400"
-                  y2="200"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop stopColor="var(--accent)" stopOpacity="0.35" />
-                  <stop offset="1" stopColor="var(--income)" stopOpacity="0.25" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
-
-          <div className="relative z-10 flex items-center gap-3.5 sm:gap-4 min-w-0">
-            {/* Avatar circle with initial */}
+        <div className="px-5 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-3 bg-surface shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div
               id="profileAvatar"
-              className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-accent-tint text-accent font-display text-xl sm:text-2xl font-bold flex items-center justify-center border-2 border-accent/20 shadow-1 shrink-0"
+              className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-accent-tint text-accent-link font-display text-lg sm:text-xl font-bold flex items-center justify-center border border-line-strong shrink-0"
               aria-label={`Avatar for ${user.displayName || user.email || 'user'}`}
             >
               {initial}
-              <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-income border-2 border-surface" />
+              <span
+                className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-income border-2 border-surface"
+                aria-hidden="true"
+              />
             </div>
 
             <div className="min-w-0">
               <h2 id="profileTitle" className="font-display text-lg sm:text-xl font-semibold text-ink leading-tight truncate">
                 Profile Settings
               </h2>
-              <p id="profileEmail" className="text-xs sm:text-sm text-ink-2 font-mono sm:font-sans truncate">
+              <p id="profileEmail" className="text-xs sm:text-sm text-ink-2 truncate mt-0.5">
                 {user.email || 'user@example.com'}
               </p>
             </div>
@@ -335,372 +421,428 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
             id="closeProfileModal"
             onClick={onClose}
             aria-label="Close profile settings"
-            className="relative z-10 w-9 h-9 rounded-btn flex items-center justify-center text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+            className="w-11 h-11 -mr-2 rounded-btn flex items-center justify-center text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
           >
             <XIcon size={20} />
           </button>
         </div>
 
-        {/* Modal Scrollable Body */}
-        <div className="p-4 sm:p-6 space-y-5 overflow-y-auto">
-          {/* Card 1: Display Name Editable In-Place (Save and Cancel) */}
-          <Card className="p-4 sm:p-5 bg-surface border border-line rounded-card shadow-1 transition-all duration-base hover:border-line-strong hover:shadow-2 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-line">
-              <div className="flex items-center gap-2 text-ink font-semibold text-sm">
-                <div className="w-6 h-6 rounded-full bg-accent-tint text-accent flex items-center justify-center shrink-0 border border-accent/20">
-                  <UserIcon size={13} />
-                </div>
-                <span>Display Name</span>
-              </div>
-              {!isEditingName && (
-                <Button
+        {/* Segmented Tab Bar */}
+        <div className="px-5 sm:px-6 pb-3.5 border-b border-line bg-surface shrink-0">
+          <div
+            ref={tabListRef}
+            role="tablist"
+            aria-label="Profile settings sections"
+            onKeyDown={handleTabKeyDown}
+            className="grid grid-cols-3 gap-1 bg-surface-2 border border-line rounded-btn p-1"
+          >
+            {PROFILE_TABS.map((tab) => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`profile-tab-${tab.id}`}
                   type="button"
-                  id="editDisplayNameBtn"
-                  variant="ghost"
-                  size="md"
-                  onClick={() => setIsEditingName(true)}
-                  icon={<EditIcon size={14} />}
-                  className="text-xs h-8 px-2.5 text-accent font-medium hover:bg-accent-tint/60"
+                  role="tab"
+                  data-tab={tab.id}
+                  aria-selected={isSelected}
+                  aria-controls={`profile-panel-${tab.id}`}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`h-9 sm:h-9 px-2 rounded-chip text-xs sm:text-sm font-sans transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    isSelected
+                      ? 'bg-surface text-ink font-semibold shadow-1 border border-line'
+                      : 'text-ink-2 font-medium hover:text-ink border border-transparent'
+                  }`}
                 >
-                  Edit
-                </Button>
-              )}
-            </div>
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-            {!isEditingName ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1 gap-1">
-                <span id="profileDisplayName" className="text-sm font-semibold text-ink font-sans">
-                  {user.displayName || 'No display name set'}
-                </span>
-                <span className="text-xs text-ink-3">Click Edit to change</span>
-              </div>
-            ) : (
-              <form id="displayNameForm" onSubmit={handleSaveDisplayName} className="space-y-3 pt-1">
-                <TextInput
-                  id="displayNameInput"
-                  type="text"
-                  placeholder="Enter your display name"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  autoFocus
-                />
-                <div className="flex items-center gap-2 justify-end">
+        {/* Modal Body */}
+        <div className="px-5 sm:px-6 py-4 overflow-y-auto modal-scroll flex-1">
+          {activeTab === 'account' && (
+            <div
+              id="profile-panel-account"
+              role="tabpanel"
+              aria-labelledby="profile-tab-account"
+              className="divide-y divide-line"
+            >
+              {/* Section 1: Display Name */}
+              <section className="pb-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-ink font-semibold text-sm">
+                    <UserIcon size={16} className="text-accent shrink-0" />
+                    <h3>Display Name</h3>
+                  </div>
+                  {!isEditingName && (
+                    <Button
+                      type="button"
+                      id="editDisplayNameBtn"
+                      variant="ghost"
+                      size="md"
+                      onClick={() => setIsEditingName(true)}
+                      icon={<EditIcon size={14} />}
+                      className="text-xs h-9 px-3 text-accent-link font-medium hover:bg-accent-tint"
+                    >
+                      Edit
+                    </Button>
+                  )}
+                </div>
+
+                {!isEditingName ? (
+                  <p id="profileDisplayName" className="text-sm font-medium text-ink">
+                    {user.displayName || 'No display name set'}
+                  </p>
+                ) : (
+                  <form id="displayNameForm" onSubmit={handleSaveDisplayName} className="space-y-3 pt-1">
+                    <TextInput
+                      id="displayNameInput"
+                      type="text"
+                      aria-label="Display name"
+                      placeholder="Enter your display name"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      autoFocus
+                    />
+                    <div className="flex items-center gap-2 justify-end">
+                      <Button
+                        type="button"
+                        id="cancelDisplayNameBtn"
+                        variant="secondary"
+                        size="md"
+                        onClick={handleCancelEditName}
+                        disabled={nameLoading}
+                        className="text-xs h-9 px-3.5"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="submit"
+                        id="saveDisplayNameBtn"
+                        variant="primary"
+                        size="md"
+                        loading={nameLoading}
+                        disabled={!displayName.trim() || nameLoading}
+                        icon={<SaveIcon size={14} />}
+                        className="text-xs h-9 px-4"
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </section>
+
+              {/* Section 2: Account Information */}
+              <section className="py-4 space-y-2.5">
+                <div className="flex items-center gap-2 text-ink font-semibold text-sm">
+                  <InfoIcon size={16} className="text-accent shrink-0" />
+                  <h3>Account Information</h3>
+                </div>
+
+                <dl className="divide-y divide-line text-xs sm:text-sm">
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <dt className="text-ink-2 font-medium shrink-0">Email</dt>
+                    <dd id="profileEmailDisplay" className="text-ink font-medium truncate text-right">
+                      {user.email || '-'}
+                    </dd>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <dt className="text-ink-2 font-medium shrink-0">Provider / Auth Method</dt>
+                    <dd id="profileAuthMethod" className="text-ink font-medium capitalize text-right">
+                      {user.authMethod}
+                    </dd>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <dt className="text-ink-2 font-medium shrink-0">Member Since</dt>
+                    <dd id="profileCreatedAt" className="text-ink font-medium tabular-nums text-right">
+                      {formatMemberDate(user.createdAt)}
+                    </dd>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-4">
+                    <dt className="text-ink-2 font-medium shrink-0">Last Sign In</dt>
+                    <dd id="profileLastSignIn" className="text-ink font-medium tabular-nums text-right">
+                      {formatLastSignIn(user.lastSignIn)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              {/* Section 3: Danger Zone */}
+              <section id="dangerZoneSection" className="pt-4 space-y-3">
+                <div className="flex items-center gap-2 text-[var(--danger-ink)] font-semibold text-sm">
+                  <AlertTriangleIcon size={16} className="shrink-0" />
+                  <h3>Danger Zone</h3>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
+                    Permanently delete your account, transactions, recurring plans, and settings. This cannot be undone.
+                  </p>
                   <Button
                     type="button"
-                    id="cancelDisplayNameBtn"
+                    id="deleteAccountBtn"
+                    variant="danger"
+                    size="md"
+                    onClick={handleDeleteAccount}
+                    icon={<TrashIcon size={16} />}
+                    style={{ color: 'var(--accent-ink)' }}
+                    className="shrink-0 self-end sm:self-center"
+                  >
+                    Delete Account
+                  </Button>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'security' && (
+            <div
+              id="profile-panel-security"
+              role="tabpanel"
+              aria-labelledby="profile-tab-security"
+              className="divide-y divide-line"
+            >
+              {/* Section 1: Change Password */}
+              <section id="passwordSection" className="pb-5 space-y-3.5">
+                <div className="flex items-center gap-2 text-ink font-semibold text-sm">
+                  <KeyIcon size={16} className="text-accent shrink-0" />
+                  <h3>Change Password</h3>
+                </div>
+
+                {!user.hasPassword && (
+                  <div
+                    id="passwordNotSet"
+                    className="p-3 bg-accent-tint border border-line rounded-btn flex items-start gap-2.5 text-xs text-ink-2"
+                  >
+                    <AlertCircleIcon size={16} className="text-accent-link shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-ink">No password set</p>
+                      <p>
+                        Your account was created using Google Sign-In. Set a password to enable
+                        email login.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <form id="passwordForm" onSubmit={handleUpdatePassword} className="space-y-3">
+                  <TextInput
+                    id="newPassword"
+                    label="New Password"
+                    type={showNewPass ? 'text' : 'password'}
+                    placeholder="Enter new password (min. 6 characters)"
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    leftAddon={<LockIcon size={16} />}
+                    rightAddon={
+                      <button
+                        type="button"
+                        aria-label={showNewPass ? 'Hide password' : 'Show new password'}
+                        onClick={() => setShowNewPass((prev) => !prev)}
+                        className="w-8 h-8 flex items-center justify-center rounded-chip text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {showNewPass ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+                      </button>
+                    }
+                  />
+
+                  <TextInput
+                    id="confirmPassword"
+                    label="Confirm Password"
+                    type={showConfirmPass ? 'text' : 'password'}
+                    placeholder="Confirm new password"
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    leftAddon={<LockIcon size={16} />}
+                    rightAddon={
+                      <button
+                        type="button"
+                        aria-label={showConfirmPass ? 'Hide password' : 'Show confirm password'}
+                        onClick={() => setShowConfirmPass((prev) => !prev)}
+                        className="w-8 h-8 flex items-center justify-center rounded-chip text-ink-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        {showConfirmPass ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+                      </button>
+                    }
+                  />
+
+                  {passError && (
+                    <div
+                      id="passwordError"
+                      role="alert"
+                      className="p-2.5 rounded-btn bg-danger-tint text-[var(--danger-ink)] text-xs font-medium border border-line flex items-center gap-2 animate-shake"
+                    >
+                      <AlertCircleIcon size={14} className="shrink-0" />
+                      <span>{passError}</span>
+                    </div>
+                  )}
+
+                  {passSuccess && (
+                    <div
+                      id="passwordSuccess"
+                      role="status"
+                      className="p-2.5 rounded-btn bg-income-tint text-accent-link text-xs font-medium border border-line flex items-center gap-2"
+                    >
+                      <CheckCircleIcon size={14} className="shrink-0" />
+                      <span>{passSuccess}</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      type="submit"
+                      id="updatePasswordBtn"
+                      variant="primary"
+                      size="md"
+                      loading={passLoading}
+                      disabled={passLoading || !newPassword || !confirmPassword}
+                      icon={<KeyIcon size={16} />}
+                    >
+                      <span id="updatePasswordText">
+                        {user.hasPassword ? 'Update Password' : 'Set Password'}
+                      </span>
+                    </Button>
+                  </div>
+                </form>
+              </section>
+
+              {/* Section 2: Two-Factor Authentication (2FA) */}
+              <section id="twoFactorSection" className="pt-5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 text-ink font-semibold text-sm min-w-0">
+                    <ShieldIcon
+                      size={16}
+                      className={is2FAEnabled ? 'text-income shrink-0' : 'text-accent shrink-0'}
+                    />
+                    <h3>Two-Factor Authentication (2FA)</h3>
+                    <Badge
+                      id="twoFactorStatusBadge"
+                      variant={is2FAEnabled ? 'income' : 'neutral'}
+                    >
+                      {is2FAEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  </div>
+                  <Button
+                    type="button"
+                    id="configure2FABtn"
+                    variant={is2FAEnabled ? 'secondary' : 'primary'}
+                    size="md"
+                    onClick={() => setIsTwoFactorOpen(true)}
+                    className="shrink-0"
+                  >
+                    {is2FAEnabled ? 'Manage 2FA' : 'Set Up 2FA'}
+                  </Button>
+                </div>
+
+                <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
+                  Add an extra layer of defense using Time-Based One-Time Passwords (TOTP) from an authenticator app.
+                </p>
+              </section>
+            </div>
+          )}
+
+          {activeTab === 'preferences' && (
+            <div
+              id="profile-panel-preferences"
+              role="tabpanel"
+              aria-labelledby="profile-tab-preferences"
+              className="divide-y divide-line"
+            >
+              {/* Section 1: Categories */}
+              <section id="categorySettingsSection" className="pb-5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-ink font-semibold text-sm">
+                    <TagIcon size={16} className="text-accent shrink-0" />
+                    <h3>Categories</h3>
+                  </div>
+                  <Button
+                    type="button"
                     variant="secondary"
                     size="md"
-                    onClick={handleCancelEditName}
-                    disabled={nameLoading}
-                    className="text-xs h-8 px-3"
+                    onClick={() => setIsCategorySettingsOpen(true)}
+                    className="shrink-0"
                   >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    id="saveDisplayNameBtn"
-                    variant="primary"
-                    size="md"
-                    loading={nameLoading}
-                    disabled={!displayName.trim() || nameLoading}
-                    icon={<SaveIcon size={14} />}
-                    className="text-xs h-8 px-3.5"
-                  >
-                    Save
+                    Manage Categories
                   </Button>
                 </div>
-              </form>
-            )}
-          </Card>
+                <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
+                  Customize income and expense categories, rename them across your existing transactions, or delete unused categories with reassignment.
+                </p>
+              </section>
 
-          {/* Card 2: Registration Metadata and Provider as Read-Only Rows */}
-          <Card className="p-4 sm:p-5 bg-surface border border-line rounded-card shadow-1 transition-all duration-base hover:border-line-strong hover:shadow-2 space-y-3">
-            <div className="flex items-center gap-2 text-ink font-semibold text-sm pb-2 border-b border-line">
-              <div className="w-6 h-6 rounded-full bg-accent-tint text-accent flex items-center justify-center shrink-0 border border-accent/20">
-                <InfoIcon size={13} />
-              </div>
-              <span>Account Information</span>
-            </div>
-
-            <div className="divide-y divide-line/70 text-xs sm:text-sm">
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-ink-2 font-medium shrink-0">Email</span>
-                <span id="profileEmailDisplay" className="text-ink font-medium truncate text-right">
-                  {user.email || '-'}
-                </span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-ink-2 font-medium shrink-0">Provider / Auth Method</span>
-                <span id="profileAuthMethod" className="text-ink font-medium capitalize">
-                  {user.authMethod}
-                </span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-ink-2 font-medium shrink-0">Member Since</span>
-                <span id="profileCreatedAt" className="text-ink font-medium tabular-nums">
-                  {user.createdAt}
-                </span>
-              </div>
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <span className="text-ink-2 font-medium shrink-0">Last Sign In</span>
-                <span id="profileLastSignIn" className="text-ink font-medium tabular-nums">
-                  {user.lastSignIn}
-                </span>
-              </div>
-            </div>
-          </Card>
-
-          {/* Card 3: Change Password Card */}
-          <Card className="p-4 sm:p-5 bg-surface border border-line rounded-card shadow-1 transition-all duration-base hover:border-line-strong hover:shadow-2 space-y-4" id="passwordSection">
-            <div className="flex items-center gap-2 text-ink font-semibold text-sm pb-2 border-b border-line">
-              <div className="w-6 h-6 rounded-full bg-accent-tint text-accent flex items-center justify-center shrink-0 border border-accent/20">
-                <KeyIcon size={13} />
-              </div>
-              <span>Change Password</span>
-            </div>
-
-            {!user.hasPassword && (
-              <div
-                id="passwordNotSet"
-                className="p-3 bg-accent-tint/50 border border-accent/20 rounded-btn flex items-start gap-2.5 text-xs text-ink-2"
-              >
-                <AlertCircleIcon size={16} className="text-accent shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-ink">No password set</p>
-                  <p>
-                    Your account was created using Google Sign-In. Set a password to enable
-                    email login.
-                  </p>
+              {/* Section 2: Weekly Email Digest */}
+              <section id="emailDigestSection" className="pt-5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-ink font-semibold text-sm">
+                    <MailIcon size={16} className="text-accent shrink-0" />
+                    <span id="weeklyDigestLabel">Weekly Email Digest</span>
+                  </div>
+                  <label className="relative inline-flex items-center min-h-[44px] cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      id="weeklyDigestToggle"
+                      aria-labelledby="weeklyDigestLabel"
+                      checked={weeklyDigestOptIn}
+                      onChange={(e) => {
+                        const nextVal = e.target.checked;
+                        setWeeklyDigestOptIn(nextVal);
+                        try {
+                          localStorage.setItem('mt_weekly_digest_opt_in', String(nextVal));
+                        } catch {
+                          // ignore storage error
+                        }
+                        showToast(
+                          nextVal
+                            ? 'Subscribed to weekly financial summary email digest.'
+                            : 'Unsubscribed from weekly summary email digest.',
+                          'info',
+                        );
+                      }}
+                      className="sr-only peer"
+                    />
+                    <div className="relative w-11 h-6 bg-surface-2 border border-line-strong rounded-pill transition-colors duration-fast peer-checked:bg-accent peer-checked:border-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-ink-2 peer-checked:after:bg-[var(--accent-ink)] after:rounded-full after:h-[18px] after:w-[18px] after:transition-transform after:duration-fast peer-checked:after:translate-x-5" />
+                  </label>
                 </div>
-              </div>
-            )}
-
-            <form id="passwordForm" onSubmit={handleUpdatePassword} className="space-y-3.5">
-              <TextInput
-                id="newPassword"
-                label="New Password"
-                type={showNewPass ? 'text' : 'password'}
-                placeholder="Enter new password (min. 6 characters)"
-                minLength={6}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                leftAddon={<LockIcon size={16} />}
-                rightAddon={
-                  <button
-                    type="button"
-                    aria-label={showNewPass ? 'Hide password' : 'Show new password'}
-                    onClick={() => setShowNewPass((prev) => !prev)}
-                    className="text-ink-3 hover:text-ink focus-visible:outline-none"
-                  >
-                    {showNewPass ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
-                  </button>
-                }
-              />
-
-              <TextInput
-                id="confirmPassword"
-                label="Confirm Password"
-                type={showConfirmPass ? 'text' : 'password'}
-                placeholder="Confirm new password"
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                leftAddon={<LockIcon size={16} />}
-                rightAddon={
-                  <button
-                    type="button"
-                    aria-label={showConfirmPass ? 'Hide password' : 'Show confirm password'}
-                    onClick={() => setShowConfirmPass((prev) => !prev)}
-                    className="text-ink-3 hover:text-ink focus-visible:outline-none"
-                  >
-                    {showConfirmPass ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
-                  </button>
-                }
-              />
-
-              {passError && (
-                <div
-                  id="passwordError"
-                  role="alert"
-                  className="p-2.5 rounded-btn bg-danger-tint text-danger text-xs font-medium border border-danger/30 flex items-center gap-2 animate-shake"
-                >
-                  <AlertCircleIcon size={14} className="shrink-0" />
-                  <span>{passError}</span>
-                </div>
-              )}
-
-              {passSuccess && (
-                <div
-                  id="passwordSuccess"
-                  role="status"
-                  className="p-2.5 rounded-btn bg-income-tint text-income text-xs font-medium border border-income/30 flex items-center gap-2"
-                >
-                  <CheckCircleIcon size={14} className="shrink-0" />
-                  <span>{passSuccess}</span>
-                </div>
-              )}
-
-              <div className="flex justify-end pt-1">
-                <Button
-                  type="submit"
-                  id="updatePasswordBtn"
-                  variant="primary"
-                  size="md"
-                  loading={passLoading}
-                  disabled={passLoading || !newPassword || !confirmPassword}
-                  icon={<KeyIcon size={16} />}
-                >
-                  <span id="updatePasswordText">
-                    {user.hasPassword ? 'Update Password' : 'Set Password'}
-                  </span>
-                </Button>
-              </div>
-            </form>
-          </Card>
-
-          {/* Card: Manage Categories (CORE-19) */}
-          <Card className="p-4 sm:p-5 border-line rounded-card shadow-1 transition-all duration-base hover:border-line-strong space-y-3.5" id="categorySettingsSection">
-            <div className="flex items-center justify-between pb-2 border-b border-line">
-              <div className="flex items-center gap-2 text-ink font-semibold text-sm">
-                <TagIcon size={16} className="text-accent" />
-                <span>Categories</span>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="md"
-                onClick={() => setIsCategorySettingsOpen(true)}
-              >
-                Manage Categories
-              </Button>
+                <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
+                  Receive a private Monday morning email with your past week's spending summary, current budget status, and upcoming autopay charges.
+                </p>
+              </section>
             </div>
-            <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
-              Customize income and expense categories, rename them across your existing transactions, or delete unused categories with reassignment.
-            </p>
-          </Card>
+          )}
+        </div>
 
-          {/* Card: Two-Factor Authentication (AUTH-14) */}
-          <Card className="p-4 sm:p-5 border-line rounded-card shadow-1 transition-all duration-base hover:border-line-strong space-y-3.5" id="twoFactorSection">
-            <div className="flex items-center justify-between pb-2 border-b border-line">
-              <div className="flex items-center gap-2 text-ink font-semibold text-sm">
-                <ShieldIcon size={16} className={is2FAEnabled ? 'text-income' : 'text-accent'} />
-                <span>Two-Factor Authentication (2FA)</span>
-              </div>
-              <Button
-                type="button"
-                id="configure2FABtn"
-                variant={is2FAEnabled ? 'secondary' : 'primary'}
-                size="md"
-                onClick={() => setIsTwoFactorOpen(true)}
-              >
-                {is2FAEnabled ? 'Manage 2FA' : 'Set Up 2FA'}
-              </Button>
-            </div>
-            <div className="flex items-center justify-between">
-              <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
-                Add an extra layer of defense using Time-Based One-Time Passwords (TOTP) from an authenticator app.
-              </p>
-              <span
-                className={`ml-3 px-2.5 py-1 rounded-chip text-xs font-semibold shrink-0 ${
-                  is2FAEnabled ? 'bg-income-tint text-income' : 'bg-surface-2 text-ink-3'
-                }`}
-              >
-                {is2FAEnabled ? 'Enabled' : 'Disabled'}
-              </span>
-            </div>
-          </Card>
-
-          {/* Card: Notifications & Weekly Digest (DIFF-9) */}
-          <Card className="p-4 sm:p-5 border-line rounded-card shadow-1 transition-all duration-base hover:border-line-strong space-y-3.5" id="emailDigestSection">
-            <div className="flex items-center justify-between pb-2 border-b border-line">
-              <div className="flex items-center gap-2 text-ink font-semibold text-sm">
-                <MailIcon size={16} className="text-accent" />
-                <span>Weekly Email Digest</span>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  id="weeklyDigestToggle"
-                  checked={weeklyDigestOptIn}
-                  onChange={(e) => {
-                    const nextVal = e.target.checked;
-                    setWeeklyDigestOptIn(nextVal);
-                    try {
-                      localStorage.setItem('mt_weekly_digest_opt_in', String(nextVal));
-                    } catch {
-                      // ignore storage error
-                    }
-                    showToast(
-                      nextVal
-                        ? 'Subscribed to weekly financial summary email digest.'
-                        : 'Unsubscribed from weekly summary email digest.',
-                      'info',
-                    );
-                  }}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-surface-2 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-line after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent" />
-              </label>
-            </div>
-            <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
-              Receive a private Monday morning email with your past week's spending summary, current budget status, and upcoming autopay charges.
-            </p>
-          </Card>
-
-          {/* Card 4: Separate Danger Zone Card for Account Deletion */}
-          <Card className="p-4 sm:p-5 border-danger/30 bg-danger-tint/15 rounded-card shadow-1 transition-all duration-base hover:border-danger/50 space-y-3.5" id="dangerZoneSection">
-            <div className="flex items-center gap-2 text-danger font-semibold text-sm pb-2 border-b border-danger/20">
-              <div className="w-6 h-6 rounded-full bg-danger-tint text-danger flex items-center justify-center shrink-0 border border-danger/30">
-                <AlertTriangleIcon size={13} />
-              </div>
-              <span>Danger Zone</span>
-            </div>
-
-            <p className="text-xs sm:text-sm text-ink-2 leading-relaxed">
-              Once you delete your account, there is no going back. All transactions,
-              recurring plans, and settings will be permanently removed.
-            </p>
-
-            <div className="flex justify-end pt-1">
-              <Button
-                type="button"
-                id="deleteAccountBtn"
-                variant="danger"
-                size="md"
-                onClick={handleDeleteAccount}
-                icon={<TrashIcon size={16} />}
-              >
-                Delete Account
-              </Button>
-            </div>
-          </Card>
-
-          {/* Legal Links Footer at Bottom of Profile Modal */}
-          <div className="pt-3 flex items-center justify-center gap-3 text-xs text-ink-3 border-t border-line/60">
-            <a
-              href="/terms"
-              onClick={(e) => {
-                e.preventDefault();
-                onClose();
-                navigateTo('/terms');
-              }}
-              className="hover:text-ink hover:underline transition-colors"
-            >
-              Terms and Conditions
-            </a>
-            <span>•</span>
-            <a
-              href="/privacy"
-              onClick={(e) => {
-                e.preventDefault();
-                onClose();
-                navigateTo('/privacy');
-              }}
-              className="hover:text-ink hover:underline transition-colors"
-            >
-              Privacy Policy
-            </a>
-          </div>
+        {/* Legal Links Footer */}
+        <div className="px-5 sm:px-6 py-3 border-t border-line bg-surface shrink-0 flex items-center justify-center gap-3 text-xs text-ink-2">
+          <a
+            href="/terms"
+            onClick={(e) => {
+              e.preventDefault();
+              onClose();
+              navigateTo('/terms');
+            }}
+            className="hover:text-ink hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-chip px-1 py-0.5"
+          >
+            Terms and Conditions
+          </a>
+          <span aria-hidden="true">•</span>
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              e.preventDefault();
+              onClose();
+              navigateTo('/privacy');
+            }}
+            className="hover:text-ink hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-chip px-1 py-0.5"
+          >
+            Privacy Policy
+          </a>
         </div>
       </div>
 
@@ -711,18 +853,18 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="reauthTitle"
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
         >
-          <div className="bg-surface rounded-card border border-line p-5 sm:p-6 shadow-3 max-w-md w-full space-y-4">
+          <div className="bg-surface rounded-modal border border-line p-5 sm:p-6 shadow-3 max-w-md w-full space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-accent-tint text-accent flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-full bg-accent-tint text-accent-link flex items-center justify-center shrink-0">
                 <KeyIcon size={18} />
               </div>
               <div>
                 <h3 id="reauthTitle" className="font-display font-semibold text-base text-ink">
                   Confirm Your Identity
                 </h3>
-                <p className="text-xs text-ink-3">
+                <p className="text-xs text-ink-2">
                   For your security, please verify your credentials to continue.
                 </p>
               </div>
@@ -732,7 +874,7 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
               <div
                 role="alert"
                 id="reauthErrorAlert"
-                className="p-3 rounded-btn bg-danger-tint border border-danger/30 text-xs text-danger font-medium"
+                className="p-3 rounded-btn bg-danger-tint border border-line text-xs text-[var(--danger-ink)] font-medium"
               >
                 {reauthError}
               </div>
@@ -828,7 +970,7 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
       <TwoFactorModal
         isOpen={isTwoFactorOpen}
         onClose={() => setIsTwoFactorOpen(false)}
-        userEmail={user?.email || 'user@moneytracker.local'}
+        userEmail={user?.email || 'user@pocketlog.local'}
         onStatusChange={(enabled) => setIs2FAEnabled(enabled)}
       />
     </div>

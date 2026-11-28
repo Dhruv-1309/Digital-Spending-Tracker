@@ -94,9 +94,9 @@ export function CategoryBudgetModal({
 
   const handleSaveCategoryBudget = (e: React.FormEvent) => {
     e.preventDefault();
-    const limit = parseFloat(limitInput);
-    if (isNaN(limit) || limit <= 0) {
-      setFormError('Please enter a valid monthly limit in rupees.');
+    const limit = Number(limitInput);
+    if (!Number.isFinite(limit) || limit <= 0 || limit > 100_000_000) {
+      setFormError('Please enter a valid monthly limit in rupees (up to ₹10 Crore).');
       return;
     }
     const threshold = parseInt(thresholdInput, 10);

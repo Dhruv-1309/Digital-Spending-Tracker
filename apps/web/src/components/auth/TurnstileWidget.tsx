@@ -37,7 +37,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   onSuccess,
   onError,
   onExpire,
-  theme = 'dark',
+  theme = 'auto',
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -120,7 +120,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   return (
     <div
       data-testid="turnstile-widget"
-      className={`turnstile-container min-h-[65px] flex items-center justify-center my-2 rounded-xl bg-slate-900/40 border border-slate-800/60 p-2 ${className}`}
+      className={`turnstile-container min-h-[65px] flex items-center justify-center my-2 rounded-btn bg-surface-2 border border-line p-2 ${className}`}
       aria-label="Security verification challenge"
     >
       <div ref={containerRef} className="w-full flex justify-center" />

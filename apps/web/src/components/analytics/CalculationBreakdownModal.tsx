@@ -1,37 +1,10 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { m } from 'motion/react';
 import { EASING } from '../../ui/motion';
 import { Button } from '../ui';
-import { XIcon, CheckIcon } from '../icons';
+import { CalculatorIcon, XIcon, CheckIcon } from '../icons';
 import type { CalculationBreakdown } from '@moneytracker/shared';
-
-// Fallback icon if CalculatorIcon is not available
-function CalcGlyph({ size = 18 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect width="16" height="20" x="4" y="2" rx="2" />
-      <line x1="8" x2="16" y1="6" y2="6" />
-      <line x1="16" x2="16" y1="14" y2="18" />
-      <path d="M16 10h.01" />
-      <path d="M12 10h.01" />
-      <path d="M8 10h.01" />
-      <path d="M12 14h.01" />
-      <path d="M8 14h.01" />
-      <path d="M12 18h.01" />
-      <path d="M8 18h.01" />
-    </svg>
-  );
-}
 
 export interface CalculationBreakdownModalProps {
   isOpen: boolean;
@@ -60,9 +33,9 @@ export function CalculationBreakdownModal({
 
   if (!isOpen || !breakdown) return null;
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-ink/40 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-ink/40 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="calcModalTitle"
@@ -78,20 +51,20 @@ export function CalculationBreakdownModal({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-line bg-surface">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
-              <CalcGlyph size={18} />
+            <div className="w-8 h-8 rounded-lg bg-accent-tint text-[var(--accent-link)] flex items-center justify-center shrink-0">
+              <CalculatorIcon size={18} />
             </div>
             <div>
               <h3 id="calcModalTitle" className="font-display font-semibold text-base sm:text-lg text-ink">
                 {breakdown.title}
               </h3>
-              <p className="text-xs text-ink-3">Transparent Math Breakdown (DIFF-4)</p>
+              <p className="text-xs text-ink-2">Transparent Math Breakdown</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors duration-fast"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label="Close calculation breakdown"
           >
             <XIcon size={18} />
@@ -104,11 +77,11 @@ export function CalculationBreakdownModal({
           <p className="text-ink-2 leading-relaxed">{breakdown.description}</p>
 
           {/* Formula Display Box */}
-          <div className="p-3.5 rounded-xl bg-canvas border border-line font-mono text-xs text-ink">
-            <span className="text-ink-3 block font-sans text-[11px] mb-1 font-semibold uppercase tracking-wider">
+          <div className="p-3.5 rounded-btn bg-bg border border-line font-mono text-xs text-ink">
+            <span className="text-ink-2 block font-sans text-[11px] mb-1 font-semibold uppercase tracking-wider">
               Formula Equation:
             </span>
-            <code className="text-accent font-semibold">{breakdown.formula}</code>
+            <code className="text-[var(--accent-link)] font-semibold break-words">{breakdown.formula}</code>
           </div>
 
           {/* Exact Inputs */}
@@ -116,11 +89,11 @@ export function CalculationBreakdownModal({
             <h4 className="font-sans font-semibold text-xs text-ink uppercase tracking-wider mb-2">
               Your Input Values:
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-canvas p-3 rounded-xl border border-line">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-bg p-3 rounded-btn border border-line">
               {Object.entries(breakdown.inputs).map(([key, val]) => (
-                <div key={key} className="flex items-center justify-between gap-2 py-0.5">
-                  <span className="text-ink-3 text-xs">{key}:</span>
-                  <span className="font-mono font-medium text-ink text-xs">{String(val)}</span>
+                <div key={key} className="flex items-center justify-between gap-2 py-0.5 min-w-0">
+                  <span className="text-ink-2 text-xs shrink-0">{key}:</span>
+                  <span className="font-mono font-medium text-ink text-xs tabular-nums truncate">{String(val)}</span>
                 </div>
               ))}
             </div>
@@ -131,14 +104,14 @@ export function CalculationBreakdownModal({
             <h4 className="font-sans font-semibold text-xs text-ink uppercase tracking-wider mb-2">
               Step-by-Step Arithmetic:
             </h4>
-            <div className="space-y-2">
+            <div className="divide-y divide-line border border-line rounded-btn bg-surface">
               {breakdown.steps.map((step, idx) => (
                 <div
                   key={idx}
-                  className="p-3 rounded-xl bg-surface border border-line space-y-1 shadow-1"
+                  className="p-3 space-y-1"
                 >
-                  <span className="text-[11px] font-semibold text-accent block">{step.label}</span>
-                  <div className="flex items-center justify-between gap-3 font-mono text-xs">
+                  <span className="text-[11px] font-semibold text-[var(--accent-link)] block">{step.label}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
                     <span className="text-ink-2">{step.math}</span>
                     <span className="font-semibold text-ink">= {step.result}</span>
                   </div>
@@ -148,8 +121,8 @@ export function CalculationBreakdownModal({
           </div>
 
           {/* Conclusion */}
-          <div className="p-3.5 rounded-xl bg-accent-tint/30 border border-accent/20">
-            <span className="text-[11px] font-semibold text-accent block uppercase tracking-wider mb-1">
+          <div className="p-3.5 rounded-btn bg-accent-tint/50 border border-accent/25">
+            <span className="text-[11px] font-semibold text-[var(--accent-link)] block uppercase tracking-wider mb-1">
               Conclusion & Interpretation:
             </span>
             <p className="text-xs text-ink font-medium leading-relaxed">{breakdown.conclusion}</p>
@@ -165,4 +138,9 @@ export function CalculationBreakdownModal({
       </m.div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 }

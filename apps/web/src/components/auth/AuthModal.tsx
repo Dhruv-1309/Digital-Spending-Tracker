@@ -1,15 +1,19 @@
-import React, { useState, useMemo, useContext, useCallback } from 'react';
-import { m } from 'motion/react';
+import React, { useState, useEffect, useMemo, useContext, useCallback, useRef } from 'react';
+import { m, AnimatePresence } from 'motion/react';
 import type { NavTab } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
+import { useTheme } from '../../hooks/useTheme';
 import { TrackerContext } from '../../context/trackerContextDef';
 import { toUserFriendlyError } from '../../lib/errorMessages';
 import { validatePassword } from '../../lib/validation';
-import { navigateTo, getTabFromRoute, isValidNavTab } from '../../lib/routes';
+import { navigateTo, getTabFromRoute, isLoginRoute, isSafeRelativeRedirect, isValidNavTab } from '../../lib/routes';
+import { DURATION, EASING, useReducedMotion } from '../../ui/motion';
+import { getLastAuthMethod, getSessionExpiredNotice } from '../../services/session';
+import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { TextInput } from '../ui/TextInput';
-import { SegmentedControl } from '../ui/SegmentedControl';
+import { BrandLogo } from '../common/BrandLogo';
 import {
   GoogleIcon,
   EyeIcon,
@@ -17,83 +21,94 @@ import {
   LockIcon,
   MailIcon,
   AlertCircleIcon,
+  AlertTriangleIcon,
   CheckCircleIcon,
-  WalletIcon,
   ArrowRightIcon,
   ShieldIcon,
   CheckIcon,
-  SparklesIcon,
+  SunIcon,
+  MoonIcon,
 } from '../icons';
 import { TurnstileWidget } from './TurnstileWidget';
-import authWaveUrl from '../../assets/art/auth-wave.svg';
+
+const REDIRECT_TAB_LABELS: Record<NavTab, string> = {
+  dashboard: 'Dashboard',
+  transactions: 'Transactions',
+  autopay: 'Autopay',
+  analytics: 'Analytics',
+  'add-transaction': 'New Transaction',
+};
+
+const LEDGER_PILLARS = [
+  {
+    title: 'Zero account aggregators',
+    detail: 'No bank logins or SMS scraping',
+  },
+  {
+    title: 'Exact integer-paise math',
+    detail: 'Zero floating-point drift across ledgers',
+  },
+  {
+    title: 'Offline-first sync queue',
+    detail: 'Client-side encrypted backup & local speed',
+  },
+] as const;
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isCredentialMismatchError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const code = (err as { code?: string })?.code ?? '';
+  return (
+    msg.includes('Incorrect email or password') ||
+    code === 'auth/invalid-credential' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/wrong-password'
+  );
+}
+
+function isAlreadyRegisteredError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const code = (err as { code?: string })?.code ?? '';
+  return msg.includes('already registered') || code === 'auth/email-already-in-use';
+}
 
 /**
- * Self-contained Haikei SVG Wave + Geometric Mesh Data URI.
- * Guarantees 100% instant rendering with zero network requests, zero broken image icons,
- * and high-contrast visual depth across all browsers and headless screenshot environments.
- */
-const HAIKEI_WAVE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" fill="none" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
-  <defs>
-    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B0F19" />
-      <stop offset="45%" stop-color="#0F172A" />
-      <stop offset="100%" stop-color="#1E1B4B" />
-    </linearGradient>
-    <linearGradient id="wave-indigo" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.38" />
-      <stop offset="50%" stop-color="#3B82F6" stop-opacity="0.25" />
-      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.1" />
-    </linearGradient>
-    <linearGradient id="wave-cobalt" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2563EB" stop-opacity="0.45" />
-      <stop offset="70%" stop-color="#1D4ED8" stop-opacity="0.2" />
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.0" />
-    </linearGradient>
-    <linearGradient id="wave-emerald" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22" />
-      <stop offset="50%" stop-color="#059669" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#047857" stop-opacity="0.02" />
-    </linearGradient>
-    <radialGradient id="radial-glow" cx="30%" cy="20%" r="60%">
-      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.28" />
-      <stop offset="60%" stop-color="#6366F1" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#0B0F19" stop-opacity="0" />
-    </radialGradient>
-    <pattern id="dot-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1.2" fill="#64748B" fill-opacity="0.22" />
-    </pattern>
-  </defs>
-  <rect width="800" height="900" fill="url(#bg-grad)" />
-  <rect width="800" height="900" fill="url(#radial-glow)" />
-  <rect width="800" height="900" fill="url(#dot-grid)" />
-  <path d="M0,320 C180,240 320,420 540,340 C700,280 760,370 800,350 L800,900 L0,900 Z" fill="url(#wave-indigo)" />
-  <path d="M0,480 C160,400 280,560 500,480 C680,410 740,520 800,490 L800,900 L0,900 Z" fill="url(#wave-cobalt)" />
-  <path d="M0,640 C220,580 340,710 580,630 C720,580 760,670 800,640 L800,900 L0,900 Z" fill="url(#wave-emerald)" />
-  <path d="M0,320 C180,240 320,420 540,340 C700,280 760,370 800,350" stroke="#60A5FA" stroke-width="1.5" stroke-opacity="0.3" fill="none" />
-  <path d="M0,480 C160,400 280,560 500,480 C680,410 740,520 800,490" stroke="#818CF8" stroke-width="1.2" stroke-opacity="0.25" fill="none" />
-  <path d="M0,640 C220,580 340,710 580,630 C720,580 760,670 800,640" stroke="#34D399" stroke-width="1" stroke-opacity="0.2" fill="none" />
-</svg>`;
-
-const AUTH_WAVE_DATA_URI = `data:image/svg+xml;utf8,${encodeURIComponent(HAIKEI_WAVE_SVG)}`;
-
-/**
- * AuthModal (Modernized Phase 8: Auth Screen)
+ * AuthModal (Auth Screen)
  *
- * Built with:
- * - Motion Primitives (spring physics modal entrance, tab indicator, interactive feedback)
- * - Haikei Geometric SVG Wave & Mesh Pattern (crisp contrast, zero broken images)
- * - Realtime Colors Principles (clear visual hierarchy, high contrast surfaces, cohesive tones)
- * - Skiper UI & Animata Patterns (live transaction preview card, trust pills, password strength meter)
+ * Balanced 50/50 split layout with deep forest-charcoal brand panel + compact 2-row INR ledger preview,
+ * neutral-bordered "Continue with Google", unified email + progressive password step,
+ * and a quiet legal footer.
  */
 export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?: string } = {}) {
   const turnstileSiteKey =
     propSiteKey ??
     ((typeof import.meta !== 'undefined' && import.meta.env?.VITE_TURNSTILE_SITE_KEY) || '');
 
-  const { signInWithEmail, signUpWithEmail, signInWithGoogle, sendPasswordReset, enterDemoMode } = useAuth();
+  const {
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
+    sendPasswordReset,
+    enterDemoMode,
+    pending2FAEmail,
+    complete2FAVerification,
+    cancel2FAVerification,
+    sessionExpiredNotice: contextSessionExpiredNotice,
+    clearSessionExpiredNotice,
+  } = useAuth();
+  const [totpCode, setTotpCode] = useState('');
+  const [totpLoading, setTotpLoading] = useState(false);
   const { showToast } = useToast();
+  const { resolvedTheme, toggleTheme } = useTheme();
+  const prefersReducedMotion = useReducedMotion();
+  const [lastAuthMethod] = useState(() => getLastAuthMethod());
+  const effectiveSessionExpiredNotice = useMemo(
+    () => contextSessionExpiredNotice ?? getSessionExpiredNotice(),
+    [contextSessionExpiredNotice],
+  );
 
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [showPasswordStep, setShowPasswordStep] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -101,7 +116,10 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
   const [googleLoading, setGoogleLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
-  // Inline Password Reset state
+  const [emailError, setEmailError] = useState<string | undefined>(undefined);
+  const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
+
+  // Inline Password Reset state (fixed controlled state instead of `resetEmail || email`)
   const [isResetOpen, setIsResetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
@@ -112,7 +130,9 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
   } | null>(null);
   const [isShaking, setIsShaking] = useState(false);
 
-  // Password strength calculation and common password rejection for sign up (AUTH-5)
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const resetInputRef = useRef<HTMLInputElement>(null);
+
   const passwordValidation = useMemo(() => validatePassword(password), [password]);
   const passwordLength = password.length;
   const strengthScore = passwordLength === 0 ? 0 : passwordValidation.score;
@@ -126,6 +146,42 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
   const triggerSuccess = (msg: string) => {
     setStatusMessage({ text: msg, type: 'success' });
   };
+
+  const clearErrors = () => {
+    if (statusMessage?.type === 'error') {
+      setStatusMessage(null);
+    }
+  };
+
+  useEffect(() => {
+    if (showPasswordStep) {
+      const frame = requestAnimationFrame(() => {
+        passwordInputRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [showPasswordStep]);
+
+  useEffect(() => {
+    if (isResetOpen) {
+      const frame = requestAnimationFrame(() => {
+        resetInputRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [isResetOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (sessionStorage.getItem('mt_auto_demo') === 'true') {
+        sessionStorage.removeItem('mt_auto_demo');
+        enterDemoMode?.();
+      }
+    } catch {
+      // ignore
+    }
+  }, [enterDemoMode]);
 
   const trackerContext = useContext(TrackerContext);
   const setCurrentTab = trackerContext?.setCurrentTab;
@@ -148,6 +204,9 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
   const restoreIntendedRoute = useCallback(() => {
     if (typeof window === 'undefined') return;
     const targetTab = getIntendedRedirectTab();
+    const searchParams = new URLSearchParams(window.location.search);
+    const rawRedirect = searchParams.get('redirect');
+    const onLoginUrl = isLoginRoute(window.location.pathname, window.location.hash);
     try {
       sessionStorage.removeItem('post_login_redirect');
     } catch {
@@ -157,11 +216,19 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
       if (setCurrentTab) {
         setCurrentTab(targetTab);
       }
-      navigateTo(`/${targetTab}`);
-    } else {
-      if (window.location.search.includes('redirect')) {
-        navigateTo('/');
-      }
+      navigateTo(`/${targetTab}`, { replace: true });
+    } else if (rawRedirect && isSafeRelativeRedirect(rawRedirect)) {
+      const normalized = rawRedirect.startsWith('/') ? rawRedirect : `/${rawRedirect}`;
+      const cleanNormalized = normalized.replace(/\/+$/, '') || '/';
+      const dest =
+        cleanNormalized === '/dashboard' ||
+        cleanNormalized === '/login' ||
+        cleanNormalized === '/signin'
+          ? '/'
+          : normalized;
+      navigateTo(dest, { replace: true });
+    } else if (onLoginUrl || window.location.search.includes('redirect')) {
+      navigateTo('/', { replace: true });
     }
   }, [getIntendedRedirectTab, setCurrentTab]);
 
@@ -169,46 +236,86 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
     e.preventDefault();
     const cleanEmail = email.trim();
 
-    if (!cleanEmail || !password) {
+    if (!cleanEmail) {
+      setEmailError('Enter your email address.');
+      triggerError('Please enter your email address.');
+      return;
+    }
+
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      setEmailError('Enter a valid email address.');
+      triggerError('Please enter a valid email address.');
+      return;
+    }
+
+    // Step 1 -> Step 2: reveal password input when user clicks Continue
+    if (!showPasswordStep) {
+      setEmailError(undefined);
+      setStatusMessage(null);
+      setShowPasswordStep(true);
+      return;
+    }
+
+    if (!password) {
+      setPasswordError('Enter your password.');
       triggerError('Please enter both email and password');
       return;
     }
 
     try {
       setStatusMessage(null);
+      setEmailError(undefined);
+      setPasswordError(undefined);
       setLoading(true);
-      if (authMode === 'signup') {
-        if (!passwordValidation.isValid) {
-          triggerError(passwordValidation.error || 'Password does not meet requirements');
-          return;
-        }
 
-        if (turnstileSiteKey && !turnstileToken) {
-          triggerError('Please complete the security verification challenge to create an account.');
-          return;
+      // Unified email flow: attempt existing-account sign-in first so returning users are
+      // never gated by new-account Turnstile/complexity rules, and fall through cleanly to
+      // account creation only when no existing credential matches.
+      try {
+        await signInWithEmail(cleanEmail, password);
+        restoreIntendedRoute();
+        return;
+      } catch (signInErr: unknown) {
+        if (!isCredentialMismatchError(signInErr)) {
+          throw signInErr;
         }
+      }
 
+      if (!passwordValidation.isValid) {
+        setPasswordError(passwordValidation.error || 'Password does not meet requirements.');
+        triggerError(passwordValidation.error || 'Password does not meet requirements');
+        return;
+      }
+
+      if (turnstileSiteKey && !turnstileToken) {
+        triggerError('Please complete the security verification challenge to create an account.');
+        return;
+      }
+
+      try {
         if (turnstileToken) {
           await signUpWithEmail(cleanEmail, password, turnstileToken);
         } else {
           await signUpWithEmail(cleanEmail, password);
         }
-        showToast(
-          'Account created! A verification link has been sent to your email.',
-          'success',
-          5000,
-        );
-      } else {
-        await signInWithEmail(cleanEmail, password);
+      } catch (signUpErr: unknown) {
+        if (isAlreadyRegisteredError(signUpErr)) {
+          throw new Error('Incorrect email or password. Please double-check and try again.');
+        }
+        throw signUpErr;
       }
+
+      showToast(
+        'Account created! A verification link has been sent to your email.',
+        'success',
+        5000,
+      );
       restoreIntendedRoute();
     } catch (err: unknown) {
       triggerError(
         toUserFriendlyError(
           err,
-          authMode === 'signup'
-            ? 'Unable to create account. Please check your details and try again.'
-            : 'Unable to sign in. Please check your email and password.',
+          'Unable to continue with email. Please check your details and try again.',
         ),
       );
     } finally {
@@ -216,9 +323,29 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
     }
   };
 
+  const handleTotpChallengeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!totpCode.trim() || !complete2FAVerification) return;
+    try {
+      setStatusMessage(null);
+      setTotpLoading(true);
+      await complete2FAVerification(totpCode.trim());
+      setTotpCode('');
+      restoreIntendedRoute();
+    } catch (err: unknown) {
+      triggerError(
+        toUserFriendlyError(err, 'Invalid verification code. Please try again.'),
+      );
+    } finally {
+      setTotpLoading(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     try {
       setStatusMessage(null);
+      setEmailError(undefined);
+      setPasswordError(undefined);
       setGoogleLoading(true);
       await signInWithGoogle();
       restoreIntendedRoute();
@@ -226,7 +353,7 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
       triggerError(
         toUserFriendlyError(
           err,
-          'Google sign-in was unsuccessful. Please try again or sign in with email.',
+          'Google sign-in was unsuccessful. Please try again or continue with email.',
         ),
       );
     } finally {
@@ -234,9 +361,19 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
     }
   };
 
+  const handleOpenReset = () => {
+    setIsResetOpen((prev) => {
+      const next = !prev;
+      if (next && !resetEmail) {
+        setResetEmail(email.trim());
+      }
+      return next;
+    });
+  };
+
   const handleForgotPassword = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const cleanEmail = (resetEmail || email).trim();
+    const cleanEmail = resetEmail.trim();
     if (!cleanEmail) {
       showToast('Please enter your email address for password reset', 'error');
       triggerError('Please enter your email address for password reset');
@@ -262,548 +399,607 @@ export function AuthModal({ turnstileSiteKey: propSiteKey }: { turnstileSiteKey?
     }
   };
 
-  // Quick fill helper for development testing
-  const handleQuickDemoFill = () => {
-    setEmail('dhruv@example.com');
-    setPassword('demoPass123!');
+  const handleFormKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      if (isResetOpen) {
+        setIsResetOpen(false);
+      } else if (showPasswordStep) {
+        setShowPasswordStep(false);
+        setTurnstileToken(null);
+        setPasswordError(undefined);
+      }
+    }
   };
+
+  const isBusy = loading || googleLoading;
+  const activeStrengthColor = passwordValidation.isBlacklisted
+    ? 'bg-danger'
+    : strengthScore >= 4
+    ? 'bg-income'
+    : strengthScore >= 3
+    ? 'bg-accent'
+    : strengthScore >= 2
+    ? 'bg-warning'
+    : 'bg-danger';
+
+  const submitLabel = 'Continue';
 
   return (
     <div
       id="authModal"
-      className="fixed inset-0 z-[10000] min-h-screen w-full flex flex-col justify-between items-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-md overflow-y-auto overscroll-contain"
+      aria-label="Account authentication"
+      onKeyDown={handleFormKeyDown}
+      className="min-h-screen w-full bg-bg text-ink flex flex-col justify-between px-4 py-4 sm:px-6 sm:py-6 transition-colors duration-base"
     >
-      {/* Top spacer to balance layout */}
-      <div className="w-full shrink-0 h-1 sm:h-2" aria-hidden="true" />
-
-      {/* Split Layout Modal Card with spring entrance animation */}
-      <m.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 280 }}
-        className="relative bg-surface rounded-card border border-line/90 shadow-3 w-full max-w-4xl overflow-hidden flex flex-col md:flex-row my-auto transition-all shrink-0"
+      {/* Balanced 50/50 Split Auth Card */}
+      <m.main
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: prefersReducedMotion ? 0 : DURATION.slow, ease: EASING.out }}
+        className="w-full max-w-[960px] mx-auto my-auto bg-surface rounded-card border border-line shadow-2 overflow-hidden flex flex-col md:flex-row shrink-0"
       >
-        {/* Left Panel: Desktop Split Screen / Mobile Header Strip (High Contrast Brand Experience) */}
-        <div className="relative w-full md:w-5/12 p-4 sm:p-6 md:p-8 lg:p-10 flex flex-col justify-between shrink-0 border-b md:border-b-0 md:border-r border-line/80 overflow-hidden bg-slate-950 text-white">
-          {/* Layered Wave SVG Art (Direct Data URI ensures 100% reliable load with zero 404s) */}
-          <img
-            id="authWaveImg"
-            src={AUTH_WAVE_DATA_URI || authWaveUrl}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none opacity-90"
-            aria-hidden="true"
-          />
-
-          {/* Ambient Lighting Accents */}
-          <div
-            className="absolute -top-12 -left-12 w-48 h-48 bg-blue-500/25 rounded-full blur-2xl pointer-events-none"
-            aria-hidden="true"
-          />
-          <div
-            className="absolute bottom-0 right-0 w-64 h-64 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"
-            aria-hidden="true"
-          />
-
-          {/* Top Section: Brand Identity */}
-          <div className="relative z-10">
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-btn bg-accent text-white flex items-center justify-center shadow-[0_0_20px_rgba(37,99,235,0.45)] border border-blue-400/30 shrink-0">
-                <WalletIcon size={20} />
-              </div>
+        {/* Left Panel (50%): Deep Forest-Charcoal Brand Surface + 3 Pillars */}
+        <div
+          id="authBrandPanel"
+          className="w-full md:w-1/2 p-6 sm:p-8 md:p-10 flex flex-col justify-between shrink-0 border-b md:border-b-0 md:border-r border-[var(--auth-brand-border)] bg-[var(--auth-brand-bg)] text-[var(--auth-brand-ink)]"
+        >
+          {/* Top Brand Lockup & Vision Statement */}
+          <div>
+            <div className="flex items-center gap-3">
+              <BrandLogo variant="icon" surface="dark" size="lg" alt="" className="shadow-1" />
               <div>
-                <span className="font-display text-lg sm:text-xl font-bold block text-white leading-tight tracking-tight">
-                  MoneyTracker
+                <span className="font-display text-lg sm:text-xl font-semibold block text-[var(--auth-brand-ink)] leading-tight tracking-tight">
+                  PocketLog
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-medium text-blue-200/80 block uppercase tracking-wider">
-                  Personal Finance
+                <span className="text-xs font-medium text-[var(--auth-brand-ink-muted)] block">
+                  Track daily. Spend clearly.
                 </span>
               </div>
             </div>
 
-            {/* PRD Vision Statement */}
-            <div className="mt-3 sm:mt-6 md:mt-8">
-              <p className="font-display text-base sm:text-xl md:text-2xl font-bold text-white leading-snug tracking-tight">
+            <div className="mt-4 sm:mt-5 md:mt-7">
+              <h1 className="font-display text-xl sm:text-2xl md:text-[26px] font-semibold text-[var(--auth-brand-ink)] leading-[1.2] tracking-[-0.025em] [text-wrap:balance]">
                 No trackers, no bank logins.
+              </h1>
+              <p className="text-sm text-[var(--auth-brand-ink-muted)] mt-2 hidden md:block leading-relaxed max-w-[38ch] [text-wrap:balance]">
+                Privacy-first personal finance tracking that stays under your control.
               </p>
-              <p className="text-xs sm:text-sm text-slate-300/90 mt-1.5 hidden md:block leading-relaxed">
-                Privacy-first personal finance tracking that stays on your device.
-              </p>
-              {/* Mobile Trust Badges (ensures mobile users get the full feature visibility) */}
-              <div className="flex md:hidden items-center gap-2 mt-2.5 pt-2 border-t border-white/10 text-[11px] text-slate-300">
-                <span className="inline-flex items-center gap-1">
-                  <CheckIcon size={12} className="text-emerald-400" /> Zero Trackers
+
+              {/* Mobile Compact Assurances */}
+              <div className="flex md:hidden flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs text-[var(--auth-brand-ink-muted)]">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <CheckIcon size={13} className="text-[var(--auth-brand-icon)] shrink-0" aria-hidden="true" />
+                  Zero trackers
                 </span>
-                <span className="text-white/30">•</span>
-                <span className="inline-flex items-center gap-1">
-                  <LockIcon size={11} className="text-blue-300" /> 100% On-Device
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <LockIcon size={12} className="text-[var(--auth-brand-icon)] shrink-0" aria-hidden="true" />
+                  On-device privacy
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Middle Section: Skiper UI Live Component Preview Card (Desktop & Tablet only) */}
-          <div className="relative z-10 my-4 sm:my-6 hidden md:block">
-            <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-xl p-3 sm:p-3.5 shadow-2 text-white">
-              <div className="flex items-center justify-between text-xs mb-2.5 pb-2 border-b border-white/10 gap-2">
-                <span className="flex items-center gap-1.5 text-blue-200 font-medium truncate">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  Live Sync Active
-                </span>
-                <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded-pill text-slate-300 font-mono whitespace-nowrap shrink-0">
-                  100% On-Device
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white truncate">Grocery & Supplies</p>
-                  <p className="text-[11px] text-slate-300 truncate">Today • 4:15 PM • UPI</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <span className="text-sm font-bold text-emerald-300 tabular-nums">
-                    ₹1,450.00
-                  </span>
-                  <p className="text-[10px] text-slate-400">Verified</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Trust feature pills */}
-            <div className="mt-2.5 sm:mt-3 flex flex-wrap gap-1.5 sm:gap-2">
-              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-300 bg-white/5 border border-white/10 px-2 sm:px-2.5 py-1 rounded-pill whitespace-nowrap">
-                <CheckIcon size={12} className="text-emerald-400 shrink-0" /> Zero Trackers
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-300 bg-white/5 border border-white/10 px-2 sm:px-2.5 py-1 rounded-pill whitespace-nowrap">
-                <LockIcon size={11} className="text-blue-300 shrink-0" /> AES-256 Encrypted
-              </span>
-            </div>
-          </div>
-
-          {/* Bottom Security Footnote */}
-          <div className="relative z-10 flex items-center gap-2 text-xs text-slate-300/90 pt-2 sm:pt-3 md:pt-0">
-            <ShieldIcon size={14} className="text-blue-400 shrink-0" />
-            <span className="font-medium text-[11px] sm:text-xs">Client-side privacy & secure sync</span>
+          {/* Bottom 3 Privacy / Paise / Offline Feature Rows (Desktop & Tablet) */}
+          <div className="hidden md:block mt-8">
+            <ul className="divide-y divide-[var(--auth-brand-border)] border-t border-[var(--auth-brand-border)]">
+              {LEDGER_PILLARS.map((item) => (
+                <li key={item.title} className="py-2.5 flex items-start gap-2.5">
+                  <CheckIcon
+                    size={15}
+                    className="text-[var(--auth-brand-icon)] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <span className="text-[13px] font-semibold text-[var(--auth-brand-ink)] block leading-snug">
+                      {item.title}
+                    </span>
+                    <span className="text-xs text-[var(--auth-brand-ink-muted)] block leading-snug mt-0.5">
+                      {item.detail}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
-        {/* Right Panel: Clean, High-Contrast Interactive Form Area */}
-        <div className="w-full md:w-7/12 p-4 sm:p-6 md:p-8 lg:p-10 bg-surface flex flex-col justify-center">
-          {/* Mode Switch: SegmentedControl */}
-          <SegmentedControl
-            id="authModeControl"
-            options={[
-              { value: 'signin', label: 'Sign In' },
-              { value: 'signup', label: 'Sign Up' },
-            ]}
-            value={authMode}
-            onChange={(val) => {
-              setAuthMode(val as 'signin' | 'signup');
-              setTurnstileToken(null);
-              setStatusMessage(null);
-            }}
-            className="w-full mb-4 sm:mb-6"
-          />
+        {/* Right Panel (50%): Crisp White Surface with Corner Theme Switcher & Centered Form */}
+        <div className="relative w-full md:w-1/2 p-6 sm:p-8 md:p-10 bg-surface flex flex-col justify-center">
+          {/* Top-Right Theme Switcher aligned with card padding */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+            title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
+            className="absolute top-5 right-5 sm:top-7 sm:right-7 md:top-10 md:right-10 min-h-[44px] min-w-[44px] rounded-btn bg-surface border border-line text-ink-2 hover:text-ink hover:border-line-strong shadow-1 flex items-center justify-center transition-[color,border-color,background-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface cursor-pointer"
+          >
+            {resolvedTheme === 'dark' ? (
+              <SunIcon size={17} className="text-warning" aria-hidden="true" />
+            ) : (
+              <MoonIcon size={17} className="text-ink-2" aria-hidden="true" />
+            )}
+          </button>
 
-          {/* Mode Header */}
-          <div className="mb-4 sm:mb-6">
-            <h2 className="font-display text-lg sm:text-2xl font-bold text-ink mb-1 tracking-tight">
-              {authMode === 'signup' ? 'Create your account' : 'Sign in with email'}
-            </h2>
-            <p className="text-xs sm:text-sm text-ink-2">
-              {authMode === 'signup'
-                ? 'Start tracking your digital spending with zero trackers.'
-                : 'Access your spending dashboard securely.'}
-            </p>
-          </div>
-
-          {/* Deep link redirect notice (AUTH-12) */}
-          {intendedTab && intendedTab !== 'dashboard' && (
-            <div
-              data-testid="auth-redirect-notice"
-              role="status"
-              className="mb-4 p-3 rounded-card bg-accent-tint border border-accent/20 flex items-center gap-2.5 text-xs text-ink"
-            >
-              <ShieldIcon size={16} className="text-accent shrink-0" />
-              <span>
-                Please sign in to access <strong>{intendedTab === 'transactions' ? 'Transactions' : intendedTab === 'autopay' ? 'Autopay' : intendedTab === 'analytics' ? 'Analytics' : intendedTab === 'add-transaction' ? 'New Transaction' : 'Dashboard'}</strong>.
+          <div className="w-full max-w-[360px] mx-auto">
+            {/* Form Brand Header (prominent above Login, Sign Up, and 2FA forms; hidden on desktop where left hero panel owns lockup) */}
+            <div className="hidden md:flex lg:hidden flex-col items-start gap-1 pr-14 mb-5 pb-3.5 border-b border-line">
+              <BrandLogo variant="full" surface="auto" size="md" alt="PocketLog" className="h-7 w-auto" />
+              <span className="text-xs font-medium text-ink-3">
+                Track daily. Spend clearly.
               </span>
             </div>
-          )}
 
-          {/* Status Alert with Shake */}
-          {statusMessage && (
-            <div
-              id="authError"
-              role={statusMessage.type === 'error' ? 'alert' : 'status'}
-              className={`p-3 sm:p-3.5 rounded-btn text-xs sm:text-sm mb-4 sm:mb-5 border flex items-center gap-2.5 transition-all duration-fast ${
-                statusMessage.type === 'error'
-                  ? 'bg-danger-tint text-danger border-danger/30'
-                  : 'bg-income-tint text-income border-income/30'
-              } ${isShaking ? 'animate-shake' : ''}`}
-            >
-              <div className="shrink-0">
-                {statusMessage.type === 'error' ? (
-                  <AlertCircleIcon size={18} />
-                ) : (
-                  <CheckCircleIcon size={18} />
-                )}
-              </div>
-              <span id="authErrorMessage" className="font-medium">
-                {statusMessage.text}
-              </span>
-            </div>
-          )}
-
-          {/* Main Auth Form */}
-          <form id="authForm" onSubmit={handleEmailSubmit} className="space-y-3.5 sm:space-y-4" noValidate>
-            {/* Email Field */}
-            <TextInput
-              id="authEmail"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-              required
-              leftAddon={<MailIcon size={16} />}
-              hasError={Boolean(statusMessage?.type === 'error')}
-            />
-
-            {/* Password Field */}
-            <TextInput
-              id="authPassword"
-              label="Password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-              leftAddon={<LockIcon size={16} />}
-              rightAddon={
-                <button
-                  type="button"
-                  id="togglePassword"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded p-1.5 transition-colors touch-manipulation min-w-[32px] min-h-[32px] flex items-center justify-center"
-                >
-                  {showPassword ? (
-                    <EyeOffIcon size={18} id="eyeIcon" />
-                  ) : (
-                    <EyeIcon size={18} id="eyeIcon" />
-                  )}
-                </button>
-              }
-              hasError={Boolean(statusMessage?.type === 'error')}
-            />
-
-            {/* Animata Interactive Password Strength Indicator (Sign Up Mode) */}
-            {authMode === 'signup' && passwordLength > 0 && (
-              <div className="p-2 sm:p-2.5 rounded-btn bg-surface-2 border border-line text-xs space-y-1.5 animate-fadeIn">
-                <div className="flex items-center justify-between text-[11px] text-ink-2 font-medium">
-                  <span>Password strength:</span>
-                  <span
-                    id="passwordStrengthLabel"
-                    className={
-                      passwordValidation.isBlacklisted
-                        ? 'text-danger font-semibold'
-                        : strengthScore >= 4
-                        ? 'text-income font-semibold'
-                        : strengthScore >= 3
-                        ? 'text-accent font-semibold'
-                        : strengthScore >= 2
-                        ? 'text-warning font-semibold'
-                        : 'text-danger font-semibold'
-                    }
-                  >
-                    {passwordValidation.isBlacklisted
-                      ? 'Common / Insecure'
-                      : passwordValidation.strengthLabel}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 h-1.5">
-                  <div
-                    className={`rounded-full transition-all duration-base ${
-                      strengthScore >= 1 ? 'bg-danger' : 'bg-line'
-                    }`}
-                  />
-                  <div
-                    className={`rounded-full transition-all duration-base ${
-                      strengthScore >= 2 && !passwordValidation.isBlacklisted ? 'bg-warning' : 'bg-line'
-                    }`}
-                  />
-                  <div
-                    className={`rounded-full transition-all duration-base ${
-                      strengthScore >= 3 && !passwordValidation.isBlacklisted ? 'bg-accent' : 'bg-line'
-                    }`}
-                  />
-                  <div
-                    className={`rounded-full transition-all duration-base ${
-                      strengthScore >= 4 && !passwordValidation.isBlacklisted ? 'bg-income' : 'bg-line'
-                    }`}
-                  />
-                </div>
-                {passwordValidation.isBlacklisted ? (
-                  <p id="passwordBlacklistWarning" className="text-[11px] text-danger font-medium">
-                    ⚠️ This password is too common and easily guessed.
-                  </p>
-                ) : !passwordValidation.isValid ? (
-                  <p id="passwordRequirementHint" className="text-[11px] text-ink-3">
-                    {passwordValidation.error}
-                  </p>
-                ) : null}
-              </div>
-            )}
-
-            {/* Forgot Password Toggle (Sign in mode) */}
-            {authMode === 'signin' && (
-              <div className="flex items-center justify-between -mt-1 gap-2">
-                {import.meta.env.DEV ? (
-                  <button
-                    type="button"
-                    onClick={handleQuickDemoFill}
-                    className="text-[11px] text-ink-3 hover:text-accent font-medium transition-colors"
-                    title="Fill test credentials"
-                  >
-                    ⚡ Quick fill demo
-                  </button>
-                ) : (
-                  <div />
-                )}
-                <button
-                  type="button"
-                  id="forgotPasswordBtn"
-                  onClick={() => setIsResetOpen((prev) => !prev)}
-                  className="text-xs text-accent hover:underline font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent rounded transition-colors whitespace-nowrap ml-auto"
-                >
-                  {isResetOpen ? 'Close password reset' : 'Forgot password?'}
-                </button>
-              </div>
-            )}
-
-            {/* Cloudflare Turnstile Bot Protection (SEC-19) */}
-            {authMode === 'signup' && (
-              <TurnstileWidget
-                siteKey={turnstileSiteKey}
-                onSuccess={(token) => {
-                  setTurnstileToken(token);
-                  setStatusMessage(null);
-                }}
-                onError={() => {
-                  setTurnstileToken(null);
-                }}
-                onExpire={() => {
-                  setTurnstileToken(null);
-                }}
-              />
-            )}
-
-            {/* Submit Primary Button with Motion spring feedback */}
-            <Button
-              type="submit"
-              id="signInBtn"
-              variant="primary"
-              size="lg"
-              loading={loading}
-              disabled={loading || googleLoading}
-              className="w-full justify-center text-sm font-semibold mt-2 shadow-1 hover:shadow-2 active:scale-[0.99] transition-all min-h-[44px]"
-              icon={<ArrowRightIcon size={16} id="signInIcon" />}
-              iconPosition="right"
-            >
-              <span id="signInText">
-                {authMode === 'signup' ? 'Create Account' : 'Get Started'}
-              </span>
-            </Button>
-
-            {/* Terms and Privacy agreement line for signup mode */}
-            {authMode === 'signup' && (
-              <p className="text-center text-[11px] sm:text-xs text-ink-3 pt-1">
-                By creating an account, you agree to our{' '}
-                <a
-                  href="/terms"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigateTo('/terms');
-                  }}
-                  className="text-accent underline hover:text-accent-hover font-medium"
-                >
-                  Terms and Conditions
-                </a>{' '}
-                and{' '}
-                <a
-                  href="/privacy"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigateTo('/privacy');
-                  }}
-                  className="text-accent underline hover:text-accent-hover font-medium"
-                >
-                  Privacy Policy
-                </a>
-                .
-              </p>
-            )}
-          </form>
-
-          {/* Password Reset Sub-panel (opens inline under the form) */}
-          {isResetOpen && (
-            <div
-              id="resetPasswordSection"
-              className="mt-3.5 sm:mt-4 p-3.5 sm:p-4 rounded-card bg-surface-2 border border-line space-y-3 animate-fadeIn"
-            >
-              <p className="text-xs sm:text-sm text-ink-2 font-medium">
-                Enter your email to receive a password reset link:
-              </p>
-              <form
-                onSubmit={handleForgotPassword}
-                className="flex flex-col sm:flex-row gap-2.5 items-end sm:items-center"
+            {/* Header */}
+            <div className="mb-5">
+              <h2
+                id="authHeading"
+                className="font-display text-xl sm:text-2xl font-semibold text-ink mb-1 tracking-[-0.02em]"
               >
-                <TextInput
-                  id="resetEmailInput"
-                  type="email"
-                  placeholder="name@example.com"
-                  value={resetEmail || email}
-                  onChange={(e) => setResetEmail(e.target.value)}
-                  leftAddon={<MailIcon size={16} />}
-                  containerClassName="flex-1 w-full"
-                />
-                <Button
-                  type="submit"
-                  id="sendResetBtn"
-                  variant="primary"
-                  size="md"
-                  loading={resetLoading}
-                  className="w-full sm:w-auto shrink-0 min-h-[40px]"
+                Open your ledger
+              </h2>
+              <p className="text-sm text-ink-2">
+                Continue privately with Google or email.
+              </p>
+            </div>
+
+            {/* 15-day session expiration notice */}
+            {effectiveSessionExpiredNotice && (
+              <div
+                data-testid="session-expired-notice"
+                role="status"
+                className="mb-4 px-3.5 py-2.5 rounded-btn bg-warning-tint border border-warning/40 flex items-center gap-2.5 text-xs text-ink"
+              >
+                <AlertCircleIcon size={15} className="text-warning shrink-0" aria-hidden="true" />
+                <span className="font-medium">{effectiveSessionExpiredNotice}</span>
+              </div>
+            )}
+
+            {/* Deep link redirect notice (AUTH-12) */}
+            {intendedTab && intendedTab !== 'dashboard' && (
+              <div
+                data-testid="auth-redirect-notice"
+                role="status"
+                className="mb-4 px-3.5 py-2.5 rounded-btn bg-[var(--auth-accent-tint)] border border-[var(--auth-accent)] flex items-center gap-2.5 text-xs text-ink"
+              >
+                <ShieldIcon size={15} className="text-[var(--auth-accent)] shrink-0" aria-hidden="true" />
+                <span>
+                  Please continue to access <strong>{REDIRECT_TAB_LABELS[intendedTab] ?? 'Dashboard'}</strong>.
+                </span>
+              </div>
+            )}
+
+            {/* Status Alert with Shake & Smooth Transitions */}
+            <AnimatePresence>
+              {statusMessage && (
+                <m.div
+                  id="authError"
+                  role={statusMessage.type === 'error' ? 'alert' : 'status'}
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: prefersReducedMotion ? 0.12 : DURATION.base, ease: EASING.out }}
+                  className={`px-3.5 py-3 rounded-btn text-xs sm:text-sm mb-4 border flex items-center gap-2.5 ${
+                    statusMessage.type === 'error'
+                      ? 'bg-danger-tint text-danger border-danger'
+                      : 'bg-income-tint text-income border-income'
+                  } ${isShaking ? 'animate-shake' : ''}`}
                 >
-                  Send Reset Link
-                </Button>
+                  <div className="shrink-0">
+                    {statusMessage.type === 'error' ? (
+                      <AlertCircleIcon size={17} aria-hidden="true" />
+                    ) : (
+                      <CheckCircleIcon size={17} aria-hidden="true" />
+                    )}
+                  </div>
+                  <span id="authErrorMessage" className="font-medium">
+                    {statusMessage.text}
+                  </span>
+                </m.div>
+              )}
+            </AnimatePresence>
+
+            {pending2FAEmail ? (
+              <form id="twoFactorChallengeForm" onSubmit={handleTotpChallengeSubmit} className="space-y-4">
+                <div className="p-3.5 rounded-btn bg-[var(--auth-accent-tint)] border border-[var(--auth-accent)] text-xs text-ink space-y-1">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <ShieldIcon size={15} className="text-[var(--auth-accent)] shrink-0" aria-hidden="true" />
+                    <span>Two-Factor Verification Required</span>
+                  </p>
+                  <p className="text-ink-2">
+                    Enter the 6-digit authenticator code or a single-use recovery code for{' '}
+                    <strong>{pending2FAEmail}</strong>.
+                  </p>
+                </div>
+
+                <TextInput
+                  id="auth2FACode"
+                  label="Authenticator or Recovery Code"
+                  type="text"
+                  autoComplete="one-time-code"
+                  placeholder="123456 or A1B2-C3D4"
+                  value={totpCode}
+                  onChange={(e) => {
+                    setTotpCode(e.target.value);
+                    clearErrors();
+                  }}
+                  leftAddon={<ShieldIcon size={16} aria-hidden="true" />}
+                  autoFocus
+                />
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => {
+                      setTotpCode('');
+                      setStatusMessage(null);
+                      void cancel2FAVerification?.();
+                    }}
+                    className="flex-1 justify-center text-sm"
+                  >
+                    Back
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    loading={totpLoading}
+                    disabled={totpLoading || !totpCode.trim()}
+                    className="auth-btn-primary flex-1 justify-center text-sm font-semibold"
+                  >
+                    Verify &amp; Sign In
+                  </Button>
+                </div>
               </form>
+            ) : (
+            <>
+            {/* Clean Neutral-Bordered "Continue with Google" Button */}
+            <div className="relative">
+              {lastAuthMethod === 'google' && (
+                <Badge
+                  variant="accent"
+                  data-testid="last-used-badge"
+                  className="pointer-events-none select-none absolute -top-2.5 right-3 z-10 border border-[var(--auth-accent)]/30 ring-2 ring-surface text-[11px] font-medium leading-none px-2 py-1 shadow-1"
+                >
+                  Last used
+                </Badge>
+              )}
+              <Button
+                type="button"
+                id="googleSignInBtn"
+                variant="secondary"
+                size="lg"
+                loading={googleLoading}
+                disabled={isBusy}
+                onClick={() => {
+                  clearSessionExpiredNotice?.();
+                  void handleGoogleSignIn();
+                }}
+                className="w-full justify-center gap-2.5 text-sm font-medium border-line-strong"
+                icon={<GoogleIcon size={18} id="googleIcon" aria-hidden="true" />}
+              >
+                <span id="googleSignInText">Continue with Google</span>
+              </Button>
             </div>
-          )}
 
-          {/* Or Divider */}
-          <div className="relative flex py-3.5 sm:py-5 items-center">
-            <div className="flex-grow border-t border-line" />
-            <span className="shrink-0 mx-3 text-xs text-ink-3 font-medium">
-              Or continue with
-            </span>
-            <div className="flex-grow border-t border-line" />
-          </div>
-
-          {/* Google Sign In Full-Width Button */}
-          <Button
-            type="button"
-            id="googleSignInBtn"
-            variant="secondary"
-            size="lg"
-            loading={googleLoading}
-            disabled={loading || googleLoading}
-            onClick={handleGoogleSignIn}
-            className="w-full justify-center gap-2.5 font-medium border-line hover:border-line-strong hover:bg-surface-2 active:scale-[0.99] transition-all min-h-[44px]"
-            icon={<GoogleIcon size={18} id="googleIcon" />}
-          >
-            <span id="googleSignInText">Continue with Google</span>
-          </Button>
-
-          {/* Explore Demo Mode Divider & Button (WEB-14) */}
-          <div className="relative flex items-center justify-center my-3">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-line/60" />
+            {/* Divider */}
+            <div className="relative flex py-4 items-center">
+              <div className="flex-grow border-t border-line" />
+              <span className="shrink-0 mx-3 text-xs text-ink-3 font-medium">
+                or
+              </span>
+              <div className="flex-grow border-t border-line" />
             </div>
-            <span className="relative bg-surface px-2 text-[11px] text-ink-3 uppercase tracking-wider">
-              or explore first
-            </span>
-          </div>
 
-          <Button
-            id="exploreDemoModeBtn"
-            type="button"
-            variant="ghost"
-            onClick={() => enterDemoMode?.()}
-            className="w-full justify-center gap-2 border border-dashed border-accent/40 bg-accent-tint/30 hover:bg-accent-tint hover:border-accent text-accent font-medium text-xs min-h-[40px]"
-            icon={<SparklesIcon size={15} />}
-          >
-            <span>Explore Demo Mode (No account required)</span>
-          </Button>
+            {/* Inline Email Input + Primary "Continue" Button */}
+            <form id="authForm" onSubmit={handleEmailSubmit} className="space-y-3.5" noValidate>
+              <TextInput
+                id="authEmail"
+                label="Email"
+                labelAction={
+                  lastAuthMethod === 'password' ? (
+                    <Badge
+                      variant="accent"
+                      data-testid="last-used-badge"
+                      className="pointer-events-none select-none border border-[var(--auth-accent)]/30 text-[11px] font-medium leading-none px-2 py-1"
+                    >
+                      Last used
+                    </Badge>
+                  ) : undefined
+                }
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setEmailError(undefined);
+                  clearErrors();
+                  clearSessionExpiredNotice?.();
+                }}
+                placeholder="name@example.com"
+                aria-required="true"
+                leftAddon={<MailIcon size={16} aria-hidden="true" />}
+                error={emailError}
+              />
 
-          {/* Auth Card Footer with Trust Note & Legal Links */}
-          <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between text-[11px] text-ink-3">
-            <span className="flex items-center gap-1.5 font-medium">
-              <ShieldIcon size={13} className="text-accent shrink-0" />
-              <span>Client-side encrypted</span>
-            </span>
-            <div className="flex items-center gap-2.5">
+              {/* Progressive Password Step */}
+              <AnimatePresence>
+                {showPasswordStep && (
+                  <m.div
+                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    transition={{ duration: prefersReducedMotion ? 0.12 : DURATION.base, ease: EASING.out }}
+                    className="space-y-3.5"
+                  >
+                    <TextInput
+                      ref={passwordInputRef}
+                      id="authPassword"
+                      label="Password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setPasswordError(undefined);
+                        clearErrors();
+                      }}
+                      placeholder="••••••••"
+                      aria-required="true"
+                      leftAddon={<LockIcon size={16} aria-hidden="true" />}
+                      rightAddon={
+                        <button
+                          type="button"
+                          id="togglePassword"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          className="text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-chip transition-[color,transform] duration-fast active:scale-95 touch-manipulation min-w-[40px] min-h-[40px] flex items-center justify-center cursor-pointer"
+                        >
+                          {showPassword ? (
+                            <EyeOffIcon size={17} id="eyeIcon" aria-hidden="true" />
+                          ) : (
+                            <EyeIcon size={17} id="eyeIcon" aria-hidden="true" />
+                          )}
+                        </button>
+                      }
+                      error={passwordError}
+                    />
+
+                    {/* Password Strength Indicator */}
+                    {passwordLength > 0 && (
+                      <div className="p-3 rounded-btn bg-surface-2 border border-line text-xs space-y-2">
+                        <div className="flex items-center justify-between text-xs text-ink-2 font-medium">
+                          <span>Password strength</span>
+                          <span
+                            id="passwordStrengthLabel"
+                            className={
+                              passwordValidation.isBlacklisted
+                                ? 'text-danger font-semibold'
+                                : strengthScore >= 4
+                                ? 'text-[var(--auth-link)] font-semibold'
+                                : strengthScore >= 3
+                                ? 'text-accent font-semibold'
+                                : strengthScore >= 2
+                                ? 'text-warning font-semibold'
+                                : 'text-danger font-semibold'
+                            }
+                          >
+                            {passwordValidation.isBlacklisted
+                              ? 'Common / Insecure'
+                              : passwordValidation.strengthLabel}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5 h-1.5">
+                          {[1, 2, 3, 4].map((step) => {
+                            const isFilled =
+                              step === 1
+                                ? strengthScore >= 1
+                                : strengthScore >= step && !passwordValidation.isBlacklisted;
+                            return (
+                              <div
+                                key={step}
+                                className={`rounded-full transition-[background-color] duration-base ease-out ${
+                                  isFilled ? activeStrengthColor : 'bg-line'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+                        {passwordValidation.isBlacklisted ? (
+                          <p id="passwordBlacklistWarning" className="text-xs text-danger font-medium flex items-center gap-1.5">
+                            <AlertTriangleIcon size={13} className="shrink-0" aria-hidden="true" />
+                            <span>This password is too common and easily guessed.</span>
+                          </p>
+                        ) : !passwordValidation.isValid ? (
+                          <p id="passwordRequirementHint" className="text-xs text-ink-2">
+                            {passwordValidation.error}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-[var(--auth-link)] font-medium flex items-center gap-1.5">
+                            <CheckIcon size={13} className="shrink-0" aria-hidden="true" />
+                            <span>Satisfies character length &amp; complexity</span>
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Forgot Password Toggle */}
+                    <div className="flex items-center justify-end -mt-1">
+                      <button
+                        type="button"
+                        id="forgotPasswordBtn"
+                        onClick={handleOpenReset}
+                        className="min-h-[44px] inline-flex items-center text-xs text-[var(--auth-accent)] hover:underline font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--auth-focus-ring)] rounded-chip px-1.5 -mr-1.5 transition-colors duration-fast whitespace-nowrap cursor-pointer"
+                      >
+                        {isResetOpen ? 'Close password reset' : 'Forgot password?'}
+                      </button>
+                    </div>
+
+                    {/* Cloudflare Turnstile Bot Protection (SEC-19) */}
+                    <TurnstileWidget
+                      siteKey={turnstileSiteKey}
+                      theme={resolvedTheme}
+                      onSuccess={(token) => {
+                        setTurnstileToken(token);
+                        setStatusMessage(null);
+                      }}
+                      onError={() => {
+                        setTurnstileToken(null);
+                      }}
+                      onExpire={() => {
+                        setTurnstileToken(null);
+                      }}
+                    />
+                  </m.div>
+                )}
+              </AnimatePresence>
+
+              {/* Primary Continue / Submit Button */}
+              <Button
+                type="submit"
+                id="signInBtn"
+                variant="primary"
+                size="lg"
+                loading={loading}
+                disabled={isBusy}
+                className="auth-btn-primary group w-full justify-center text-sm font-semibold"
+                icon={
+                  <ArrowRightIcon
+                    size={16}
+                    id="signInIcon"
+                    className="transition-transform duration-fast [@media(hover:hover)]:group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                }
+                iconPosition="right"
+              >
+                <span id="signInText">{submitLabel}</span>
+              </Button>
+            </form>
+
+            {/* Inline Password Reset Sub-panel */}
+            <AnimatePresence>
+              {isResetOpen && (
+                <m.div
+                  id="resetPasswordSection"
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: prefersReducedMotion ? 0.12 : DURATION.base, ease: EASING.out }}
+                  className="mt-4 p-4 rounded-btn bg-surface-2 border border-line space-y-3"
+                >
+                  <p className="text-xs sm:text-sm text-ink-2 font-medium">
+                    Enter your email to receive a password reset link:
+                  </p>
+                  <form
+                    onSubmit={handleForgotPassword}
+                    className="flex flex-col gap-2.5"
+                  >
+                    <TextInput
+                      ref={resetInputRef}
+                      id="resetEmailInput"
+                      type="email"
+                      inputMode="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-label="Password reset email"
+                      placeholder="name@example.com"
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      leftAddon={<MailIcon size={16} aria-hidden="true" />}
+                      containerClassName="w-full"
+                    />
+                    <Button
+                      type="submit"
+                      id="sendResetBtn"
+                      variant="primary"
+                      size="lg"
+                      loading={resetLoading}
+                      className="auth-btn-primary w-full text-sm"
+                    >
+                      Send Reset Link
+                    </Button>
+                  </form>
+                </m.div>
+              )}
+            </AnimatePresence>
+            </>
+            )}
+
+            {/* Quiet Legal Footer */}
+            <p className="mt-4 text-center text-xs text-ink-3 leading-relaxed">
+              By continuing, you agree to our{' '}
               <a
                 href="/terms"
                 onClick={(e) => {
                   e.preventDefault();
                   navigateTo('/terms');
                 }}
-                className="hover:text-ink hover:underline transition-colors"
+                className="text-ink-2 underline hover:text-ink font-medium transition-colors duration-fast whitespace-nowrap"
               >
-                Terms
-              </a>
-              <span>•</span>
+                Terms and Conditions
+              </a>{' '}
+              and{' '}
               <a
                 href="/privacy"
                 onClick={(e) => {
                   e.preventDefault();
                   navigateTo('/privacy');
                 }}
-                className="hover:text-ink hover:underline transition-colors"
+                className="text-ink-2 underline hover:text-ink font-medium transition-colors duration-fast whitespace-nowrap"
               >
-                Privacy
+                Privacy Policy
               </a>
-            </div>
+              .
+            </p>
           </div>
         </div>
-      </m.div>
+      </m.main>
 
-      {/* Website Footer at the Bottom of the Website */}
+      {/* Quiet Website Footer */}
       <footer
         id="authWebsiteFooter"
         aria-label="Website Footer"
-        className="w-full max-w-4xl pt-4 pb-2 mt-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-400 shrink-0 border-t border-white/10"
+        className="w-full max-w-[960px] mx-auto pt-3 pb-1 mt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-3 shrink-0 border-t border-line"
       >
-        <span className="font-medium text-slate-400">MoneyTracker • Personal Finance Manager</span>
-        <div className="flex items-center gap-4">
+        <span className="font-medium text-ink-2">PocketLog · Track daily. Spend clearly.</span>
+        <nav aria-label="Legal and Info Links" className="flex flex-wrap items-center justify-center gap-5">
           <a
             href="/landing"
             onClick={(e) => {
               e.preventDefault();
               navigateTo('/landing');
             }}
-            className="text-slate-300 hover:text-white transition-colors hover:underline font-medium"
+            className="min-h-[44px] inline-flex items-center text-ink-2 hover:text-ink hover:underline transition-colors duration-fast font-medium"
           >
-            About & Features
+            About &amp; Features
           </a>
-          <span className="text-slate-600">•</span>
           <a
             href="/terms"
             onClick={(e) => {
               e.preventDefault();
               navigateTo('/terms');
             }}
-            className="text-slate-300 hover:text-white transition-colors hover:underline font-medium"
+            className="min-h-[44px] inline-flex items-center text-ink-2 hover:text-ink hover:underline transition-colors duration-fast font-medium"
           >
             Terms and Conditions
           </a>
-          <span className="text-slate-600">•</span>
           <a
             href="/privacy"
             onClick={(e) => {
               e.preventDefault();
               navigateTo('/privacy');
             }}
-            className="text-slate-300 hover:text-white transition-colors hover:underline font-medium"
+            className="min-h-[44px] inline-flex items-center text-ink-2 hover:text-ink hover:underline transition-colors duration-fast font-medium"
           >
             Privacy Policy
           </a>
-        </div>
+        </nav>
       </footer>
     </div>
   );
 }
-
-export default AuthModal;

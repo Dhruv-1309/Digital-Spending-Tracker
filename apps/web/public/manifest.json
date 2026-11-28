@@ -1,13 +1,13 @@
 {
-  "name": "MoneyTracker — Personal Spending Tracker",
-  "short_name": "MoneyTracker",
+  "name": "PocketLog — Track daily. Spend clearly.",
+  "short_name": "PocketLog",
   "description": "Owned, privacy-first personal finance tracker with integer-paise precision and offline synchronization.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FBF8F4",
-  "theme_color": "#2563EB",
+  "background_color": "#FAF7F2",
+  "theme_color": "#0E2A1F",
   "lang": "en",
   "dir": "ltr",
   "categories": [

@@ -10,68 +10,42 @@ test.describe('Transactions Journey (QA-6 / CORE-1 / PERF-4 / UX-5)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible();
   });
 
-  test('opens and closes slide-over modal via New button', async ({ page }) => {
-    const newBtn = page.locator('#txNewBtn');
-    await expect(newBtn).toBeVisible();
-    await newBtn.click();
+  test('uses topbar Add transaction CTA without duplicate page heading or + New button', async ({ page }) => {
+    await expect(page.locator('#txNewBtn')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toHaveCount(1);
 
-    // Slide-over modal
-    await expect(page.getByRole('heading', { name: 'New Transaction' })).toBeVisible();
+    const topbarAddBtn = page.getByRole('button', { name: /Add transaction/i });
+    await expect(topbarAddBtn).toBeVisible();
+    await topbarAddBtn.click();
 
-    // Close on cancel / Escape
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('heading', { name: 'New Transaction' })).not.toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Add Transaction' })).toBeVisible();
+    await page.locator('#cancelTransactionBtn').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible();
   });
 
-  test('adds an expense transaction with math expression in amount', async ({ page }) => {
-    await page.locator('#txNewBtn').click();
-    await expect(page.getByRole('heading', { name: 'New Transaction' })).toBeVisible();
+  test('adds an expense transaction with math expression in amount via topbar CTA', async ({ page }) => {
+    await page.getByRole('button', { name: /Add transaction/i }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Add Transaction' })).toBeVisible();
 
-    // Enter math expression in Amount: 150 + 350
-    const amountInput = page.locator('#txFormAmount');
+    const amountInput = page.locator('#amount');
     await amountInput.fill('150 + 350');
-    // Blur to trigger math evaluation
     await amountInput.blur();
     await expect(amountInput).toHaveValue('500');
 
-    // Select category: click dropdown combobox and choose first option
-    await page.getByRole('combobox', { name: /Category/i }).click();
+    // Select category via CreatableCombobox
+    const categoryInput = page.getByLabel(/Category/i);
+    await categoryInput.click();
     await page.getByRole('option').first().click();
 
-    // Description
-    const descInput = page.locator('#txFormDescription');
-    await descInput.fill('Organic Groceries');
+    await page.locator('#description').fill('Organic Groceries');
+    await page.locator('#submitTransactionBtn').click();
 
-    // Submit
-    const submitBtn = page.locator('#txFormSubmitBtn');
-    await submitBtn.click();
-
-    // Modal closes
-    await expect(page.getByRole('heading', { name: 'New Transaction' })).not.toBeVisible();
-
-    // Transaction appears in list
+    await expect(page.getByRole('heading', { level: 1, name: 'Transactions' })).toBeVisible();
     await expect(page.getByText('Organic Groceries').first()).toBeVisible();
   });
 
   test('debounces search input by 300ms and filters transactions', async ({ page }) => {
-    // Add a couple items first
-    await page.locator('#txNewBtn').click();
-    await page.locator('#txFormAmount').fill('200');
-    await page.getByRole('combobox', { name: /Category/i }).click();
-    await page.getByRole('option').first().click();
-    await page.locator('#txFormDescription').fill('Electricity Bill Payment');
-    await page.locator('#txFormSubmitBtn').click();
-    await expect(page.getByRole('heading', { name: 'New Transaction' })).not.toBeVisible();
-
-    await page.locator('#txNewBtn').click();
-    await page.locator('#txFormAmount').fill('400');
-    await page.getByRole('combobox', { name: /Category/i }).click();
-    await page.getByRole('option').first().click();
-    await page.locator('#txFormDescription').fill('Dinner at Bistro');
-    await page.locator('#txFormSubmitBtn').click();
-    await expect(page.getByRole('heading', { name: 'New Transaction' })).not.toBeVisible();
-
-    // Both visible
+    // Seeded E2E transactions include Electricity Bill Payment and Dinner at Bistro
     await expect(page.getByText('Electricity Bill Payment').first()).toBeVisible();
     await expect(page.getByText('Dinner at Bistro').first()).toBeVisible();
 

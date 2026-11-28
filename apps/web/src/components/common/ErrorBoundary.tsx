@@ -76,7 +76,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </h2>
 
             <p className="mt-2 text-sm text-text-secondary leading-relaxed">
-              MoneyTracker encountered an unhandled rendering error. Your financial data is safely stored in your local offline cache.
+              PocketLog encountered an unhandled rendering error. Your financial data is safely stored in your local offline cache.
             </p>
 
             {this.state.error && import.meta.env.DEV && (

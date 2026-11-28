@@ -12,6 +12,8 @@ export interface DatePickerProps {
   errorMessage?: string;
   disabled?: boolean;
   className?: string;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const MONTH_NAMES = [
@@ -55,8 +57,19 @@ export function DatePicker({
   errorMessage,
   disabled = false,
   className = '',
+  isOpen: controlledOpen,
+  onOpenChange,
 }: DatePickerProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const isOpen = isControlled ? controlledOpen : internalOpen;
+  const onOpenChangeRef = useRef(onOpenChange);
+
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
+
+  const [openUpward, setOpenUpward] = useState(false);
   const selectedDate = parseISODate(value);
   const [viewDate, setViewDate] = useState<Date>(() => selectedDate || new Date());
   const [slideDirection, setSlideDirection] = useState<'left' | 'right'>('right');
@@ -64,36 +77,87 @@ export function DatePicker({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
+  const setOpenState = useCallback(
+    (next: boolean) => {
+      if (!isControlled) {
+        setInternalOpen(next);
+      }
+      onOpenChangeRef.current?.(next);
+    },
+    [isControlled],
+  );
+
   const closePicker = useCallback(() => {
-    setIsOpen(false);
+    setOpenState(false);
+  }, [setOpenState]);
+
+  const updatePlacement = useCallback(() => {
+    if (!triggerRef.current || typeof window === 'undefined') return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const bottomReserved = window.innerWidth < 1025 ? 72 : 12;
+    const spaceBelow = window.innerHeight - rect.bottom - bottomReserved;
+    const spaceAbove = rect.top - 72;
+    setOpenUpward(spaceBelow < 285 && spaceAbove > spaceBelow);
   }, []);
 
-  // Outside click listener
+  const syncViewToSelected = useCallback(() => {
+    const parsed = parseISODate(value);
+    setViewDate(parsed || new Date());
+  }, [value]);
+
   useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
+    if (isOpen) {
+      syncViewToSelected();
+      updatePlacement();
+    }
+  }, [isOpen, syncViewToSelected, updatePlacement]);
+
+  // Outside click (capture-phase pointerdown + click), tabbing out (focusin), and Escape key listener
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsidePointer = (e: Event) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         closePicker();
       }
     };
 
-    if (isOpen) {
-      document.addEventListener('click', handleOutsideClick);
-    }
+    const handleFocusIn = (e: FocusEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        closePicker();
+      }
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closePicker();
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointer, { capture: true });
+    document.addEventListener('click', handleOutsidePointer, { capture: true });
+    document.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('click', handleOutsideClick);
+      document.removeEventListener('pointerdown', handleOutsidePointer, { capture: true });
+      document.removeEventListener('click', handleOutsidePointer, { capture: true });
+      document.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen, closePicker]);
 
-  const handleToggle = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleToggle = () => {
     if (disabled) return;
     if (!isOpen) {
-      const parsed = parseISODate(value);
-      if (parsed) {
-        setViewDate(parsed);
-      }
+      syncViewToSelected();
+      updatePlacement();
+      setOpenState(true);
+    } else {
+      closePicker();
     }
-    setIsOpen((prev) => !prev);
   };
 
   const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -102,13 +166,14 @@ export function DatePicker({
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (!isOpen) {
-        const parsed = parseISODate(value);
-        if (parsed) {
-          setViewDate(parsed);
-        }
+        syncViewToSelected();
+        updatePlacement();
+        setOpenState(true);
+      } else {
+        closePicker();
       }
-      setIsOpen((prev) => !prev);
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
       closePicker();
       triggerRef.current?.focus();
     }
@@ -146,19 +211,11 @@ export function DatePicker({
     handleSelectDate(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate());
   };
 
-  const handleClear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onChange('');
-    closePicker();
-    triggerRef.current?.focus();
-  };
-
-  // Build calendar matrix (42 cells)
+  // Build calendar matrix with only the exact weeks required by the active month
   const currentYear = viewDate.getFullYear();
   const currentMonth = viewDate.getMonth();
   const firstDayOfWeek = new Date(currentYear, currentMonth, 1).getDay();
   const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-  const daysInPrevMonth = new Date(currentYear, currentMonth, 0).getDate();
 
   const today = new Date();
   const isSameDay = (d: Date | null, y: number, m: number, day: number) =>
@@ -172,22 +229,18 @@ export function DatePicker({
   }
 
   const days: DayCell[] = [];
-  // Prev month padding
-  for (let i = firstDayOfWeek - 1; i >= 0; i -= 1) {
-    const prevM = currentMonth === 0 ? 11 : currentMonth - 1;
-    const prevY = currentMonth === 0 ? currentYear - 1 : currentYear;
-    days.push({ day: daysInPrevMonth - i, month: prevM, year: prevY, isOtherMonth: true });
+  // Leading empty slots for previous month
+  for (let i = 0; i < firstDayOfWeek; i += 1) {
+    days.push({ day: 0, month: currentMonth, year: currentYear, isOtherMonth: true });
   }
-  // Current month
+  // Current month days
   for (let i = 1; i <= daysInCurrentMonth; i += 1) {
     days.push({ day: i, month: currentMonth, year: currentYear, isOtherMonth: false });
   }
-  // Next month padding to 42
-  const remaining = 42 - days.length;
-  for (let i = 1; i <= remaining; i += 1) {
-    const nextM = currentMonth === 11 ? 0 : currentMonth + 1;
-    const nextY = currentMonth === 11 ? currentYear + 1 : currentYear;
-    days.push({ day: i, month: nextM, year: nextY, isOtherMonth: true });
+  // Trailing empty slots to complete the final week row only
+  const trailing = (7 - (days.length % 7)) % 7;
+  for (let i = 0; i < trailing; i += 1) {
+    days.push({ day: 0, month: currentMonth, year: currentYear, isOtherMonth: true });
   }
 
   const formatDisplay = () => {
@@ -202,8 +255,8 @@ export function DatePicker({
 
   const isInvalid = hasError || Boolean(errorMessage);
   const borderStyles = isInvalid
-    ? 'border-danger focus:border-danger focus:ring-danger'
-    : 'border-line-strong hover:border-ink-2 focus:border-accent focus:ring-accent';
+    ? 'border-danger focus:border-danger focus:ring-danger focus-visible:border-danger focus-visible:ring-danger'
+    : 'border-line-strong hover:border-ink-2 focus:border-accent focus:ring-accent focus-visible:border-accent focus-visible:ring-accent';
 
   return (
     <div ref={wrapperRef} className={`relative flex flex-col gap-1.5 w-full ${className}`}>
@@ -227,7 +280,7 @@ export function DatePicker({
         aria-label={label ? `${label}, ${formatDisplay()}` : formatDisplay()}
         onClick={handleToggle}
         onKeyDown={handleTriggerKeyDown}
-        className={`h-[44px] w-full rounded-btn bg-surface px-3.5 flex items-center justify-between text-sm font-sans text-ink border transition-[border-color,box-shadow,background-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed disabled:bg-surface-2 ${borderStyles}`}
+        className={`h-[44px] w-full rounded-btn bg-surface px-3.5 flex items-center justify-between text-sm font-sans text-ink border outline-none focus:outline-none transition-[border-color,box-shadow,background-color] duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-45 disabled:cursor-not-allowed disabled:bg-surface-2 ${borderStyles}`}
       >
         <span className="flex items-center gap-2.5 truncate">
           <span className="text-ink-2 shrink-0">
@@ -264,48 +317,42 @@ export function DatePicker({
               duration: 0.16,
               ease: EASING.out,
             }}
-            className="absolute z-50 left-0 top-full mt-1.5 w-72 sm:w-80 rounded-card bg-surface border border-line shadow-2 p-3.5 focus:outline-none"
+            style={{ transformOrigin: openUpward ? 'bottom left' : 'top left' }}
+            className={`absolute z-50 left-0 w-[272px] sm:w-[280px] rounded-card bg-surface border border-line shadow-2 p-2.5 focus:outline-none ${
+              openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+            }`}
           >
             {/* Quick Chips: Today and Yesterday */}
-            <div className="flex items-center gap-2 mb-3 pb-2.5 border-b border-line">
-              <span className="text-xs text-ink-3 font-medium">Quick:</span>
+            <div className="flex items-center gap-1.5 mb-1.5 pb-1.5 border-b border-line">
+              <span className="text-xs text-ink-3 font-medium mr-0.5">Quick:</span>
               <button
                 type="button"
                 onClick={handleSelectToday}
-                className="px-2.5 py-1 text-xs font-medium rounded-chip bg-surface-2 text-ink hover:bg-accent-tint hover:text-accent transition-colors duration-fast"
+                className="px-2.5 py-0.5 text-xs font-medium rounded-chip bg-surface-2 text-ink hover:bg-accent-tint hover:text-[var(--accent-link)] transition-[background-color,color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 Today
               </button>
               <button
                 type="button"
                 onClick={handleSelectYesterday}
-                className="px-2.5 py-1 text-xs font-medium rounded-chip bg-surface-2 text-ink hover:bg-accent-tint hover:text-accent transition-colors duration-fast"
+                className="px-2.5 py-0.5 text-xs font-medium rounded-chip bg-surface-2 text-ink hover:bg-accent-tint hover:text-[var(--accent-link)] transition-[background-color,color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 Yesterday
               </button>
-              {value && (
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="ml-auto px-2 py-1 text-xs text-ink-3 hover:text-danger transition-colors duration-fast"
-                >
-                  Clear
-                </button>
-              )}
             </div>
 
             {/* Header: Month and Year + Nav */}
-            <div className="flex items-center justify-between mb-3 px-1">
+            <div className="flex items-center justify-between mb-1.5">
               <button
                 type="button"
                 aria-label="Previous month"
                 onClick={handlePrevMonth}
-                className="p-1.5 rounded-chip hover:bg-surface-2 text-ink-2 hover:text-ink transition-colors duration-fast"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-btn border border-line bg-surface text-ink-2 hover:text-ink hover:bg-surface-2 hover:border-line-strong transition-[color,background-color,border-color,transform] duration-fast ease-out active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <ChevronLeftIcon size={16} />
+                <ChevronLeftIcon size={15} aria-hidden="true" />
               </button>
 
-              <div className="font-semibold text-sm text-ink font-display">
+              <div className="font-semibold text-sm text-ink font-display tracking-tight">
                 {MONTH_NAMES[currentMonth]} {currentYear}
               </div>
 
@@ -313,16 +360,16 @@ export function DatePicker({
                 type="button"
                 aria-label="Next month"
                 onClick={handleNextMonth}
-                className="p-1.5 rounded-chip hover:bg-surface-2 text-ink-2 hover:text-ink transition-colors duration-fast"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-btn border border-line bg-surface text-ink-2 hover:text-ink hover:bg-surface-2 hover:border-line-strong transition-[color,background-color,border-color,transform] duration-fast ease-out active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <ChevronRightIcon size={16} />
+                <ChevronRightIcon size={15} aria-hidden="true" />
               </button>
             </div>
 
             {/* Weekday headers */}
-            <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-ink-3 mb-1.5">
+            <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-medium text-ink-3 mb-0.5">
               {WEEKDAYS.map((wd) => (
-                <span key={wd} className="py-1">
+                <span key={wd} className="h-5 flex items-center justify-center">
                   {wd}
                 </span>
               ))}
@@ -335,32 +382,38 @@ export function DatePicker({
                 initial={{ opacity: 0.6, x: slideDirection === 'right' ? 16 : -16 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.16, ease: EASING.out }}
-                className="grid grid-cols-7 gap-1"
+                className="grid grid-cols-7 gap-0.5 place-items-center"
               >
                 {days.map((cell, idx) => {
+                  if (cell.isOtherMonth) {
+                    return <div key={`empty-${idx}`} aria-hidden="true" className="h-8 w-8" />;
+                  }
+
                   const isCurrentDay = isSameDay(today, cell.year, cell.month, cell.day);
                   const isSelected = isSameDay(selectedDate, cell.year, cell.month, cell.day);
 
                   let cellColor = 'text-ink hover:bg-surface-2';
-                  if (cell.isOtherMonth) {
-                    cellColor = 'text-ink-3/40 hover:bg-surface-2/60';
-                  }
                   if (isSelected) {
-                    cellColor = 'bg-accent text-white font-semibold hover:bg-accent';
+                    cellColor = 'bg-accent text-[var(--accent-ink)] font-semibold shadow-1 hover:bg-[var(--accent-hover)]';
+                  } else if (isCurrentDay) {
+                    cellColor = 'text-[var(--accent-link)] font-semibold ring-1 ring-inset ring-accent hover:bg-accent-tint';
                   }
 
                   return (
                     <button
-                      key={`${cell.year}-${cell.month}-${cell.day}-${idx}`}
+                      key={`${cell.year}-${cell.month}-${cell.day}`}
                       type="button"
+                      aria-pressed={isSelected}
+                      aria-label={new Date(cell.year, cell.month, cell.day).toLocaleDateString('en-US', {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
                       onClick={() => handleSelectDate(cell.year, cell.month, cell.day)}
-                      className={`relative h-9 rounded-btn text-xs font-sans flex flex-col items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${cellColor}`}
+                      className={`h-8 w-8 rounded-full text-xs font-sans tabular-nums flex items-center justify-center transition-[background-color,color,transform] duration-fast active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-surface ${cellColor}`}
                     >
-                      <span>{cell.day}</span>
-                      {/* Today indicator dot */}
-                      {isCurrentDay && !isSelected && (
-                        <span className="w-1 h-1 rounded-full bg-accent absolute bottom-1" />
-                      )}
+                      {cell.day}
                     </button>
                   );
                 })}

@@ -3,7 +3,6 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { ThemeProvider } from '../context/ThemeContext';
 import { useTheme } from '../hooks/useTheme';
-import { ChangelogDrawer } from '../components/help/ChangelogDrawer';
 
 function TestThemeConsumer() {
   const { theme, resolvedTheme, toggleTheme, setTheme } = useTheme();
@@ -85,50 +84,5 @@ describe('Theme Context & Night Palette Toggle (UX-23)', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(localStorage.getItem('mt_theme')).toBe('light');
-  });
-});
-
-describe('In-App "What\'s New" Changelog Drawer (WEB-17)', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  afterEach(() => {
-    localStorage.clear();
-    vi.restoreAllMocks();
-  });
-
-  it('renders all notable releases with version badges and highlights when open', () => {
-    const onClose = vi.fn();
-    render(<ChangelogDrawer isOpen={true} onClose={onClose} />);
-
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: /What's New/i })).toBeInTheDocument();
-    expect(screen.getByText('v3.0.0')).toBeInTheDocument();
-    expect(screen.getByText('v2.0.0')).toBeInTheDocument();
-    expect(screen.getByText('v1.0.0')).toBeInTheDocument();
-    expect(screen.getByText(/Safe to Spend Today/i)).toBeInTheDocument();
-    expect(screen.getByText(/Bank Statement CSV Import/i)).toBeInTheDocument();
-  });
-
-  it('updates localStorage to record the latest viewed changelog version', () => {
-    expect(localStorage.getItem('mt_last_seen_changelog')).toBeNull();
-
-    render(<ChangelogDrawer isOpen={true} onClose={vi.fn()} />);
-
-    expect(localStorage.getItem('mt_last_seen_changelog')).toBe('3.0.0');
-  });
-
-  it('triggers onClose when close button is clicked or Escape key is pressed', () => {
-    const onClose = vi.fn();
-    render(<ChangelogDrawer isOpen={true} onClose={onClose} />);
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it('does not render drawer content when isOpen is false', () => {
-    render(<ChangelogDrawer isOpen={false} onClose={vi.fn()} />);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

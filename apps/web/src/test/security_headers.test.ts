@@ -22,6 +22,7 @@ describe('Security Headers Configuration (SEC-4)', () => {
     expect(headerMap.get('Permissions-Policy')).toContain('microphone=()');
     expect(headerMap.get('Permissions-Policy')).toContain('geolocation=()');
     expect(headerMap.get('Cross-Origin-Opener-Policy')).toBe('same-origin-allow-popups');
+    expect(headerMap.get('Strict-Transport-Security')).toContain('max-age=31536000');
   });
 
   it('public/_headers specifies required security headers for static deployments', () => {
@@ -31,5 +32,6 @@ describe('Security Headers Configuration (SEC-4)', () => {
     expect(rawHeaders).toContain('Referrer-Policy: strict-origin-when-cross-origin');
     expect(rawHeaders).toContain('camera=(), microphone=(), geolocation=()');
     expect(rawHeaders).toContain('Cross-Origin-Opener-Policy: same-origin-allow-popups');
+    expect(rawHeaders).toContain('Strict-Transport-Security: max-age=31536000');
   });
 });

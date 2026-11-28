@@ -1,6 +1,12 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { transactionService } from '../services/transactionService.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+
+const IdParamSchema = z.object({
+  id: z.string().uuid('Invalid transaction ID format'),
+});
 
 export const anomalyRouter = Router();
 
@@ -17,7 +23,7 @@ anomalyRouter.get('/', async (req, res, next) => {
 });
 
 // POST /api/v1/anomalies/:id/approve (BE-5.6)
-anomalyRouter.post('/:id/approve', async (req, res, next) => {
+anomalyRouter.post('/:id/approve', validate({ params: IdParamSchema }), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const approved = await transactionService.approveAnomaly(req.user!.id, id);

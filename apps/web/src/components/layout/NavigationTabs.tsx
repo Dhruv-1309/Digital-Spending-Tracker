@@ -36,13 +36,13 @@ export function NavigationTabs({ className = '' }: NavigationTabsProps) {
             onFocus={() => prefetchTab(item.id)}
             className={`nav-tab flex flex-col items-center justify-center flex-1 h-full min-h-[44px] min-w-[44px] py-1 text-xs font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
               isActive
-                ? 'active text-accent font-semibold'
+                ? 'active text-[var(--accent-link)] font-semibold'
                 : 'text-ink-2 hover:text-ink'
             }`}
           >
             <IconComponent
               size={20}
-              className={isActive ? 'text-accent shrink-0' : 'text-ink-3 shrink-0'}
+              className={isActive ? 'text-[var(--accent-link)] shrink-0' : 'text-ink-3 shrink-0'}
             />
             <span className="mt-1 leading-tight text-[11px] sm:text-xs">
               {item.label}

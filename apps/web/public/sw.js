@@ -1,10 +1,10 @@
 /**
- * MoneyTracker Service Worker (PERF-9, PERF-14)
+ * PocketLog Service Worker (PERF-9, PERF-14)
  * Provides offline app shell caching, asset cache-first strategy,
  * and seamless fallback to offline.html when network is unreachable.
  */
 
-const CACHE_NAME = 'moneytracker-appshell-v1';
+const CACHE_NAME = 'pocketlog-appshell-v1';
 
 const STATIC_PRECACHE = [
   '/',
@@ -12,6 +12,8 @@ const STATIC_PRECACHE = [
   '/offline.html',
   '/manifest.json',
   '/favicon.svg',
+  '/favicon.ico',
+  '/favicon-32x32.png',
   '/apple-touch-icon.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
@@ -92,7 +94,7 @@ self.addEventListener('fetch', (event) => {
           const offlinePage = await caches.match('/offline.html');
           if (offlinePage) return offlinePage;
 
-          return new Response('Offline — MoneyTracker', {
+          return new Response('Offline — PocketLog', {
             status: 503,
             headers: { 'Content-Type': 'text/plain' },
           });

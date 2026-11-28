@@ -76,9 +76,9 @@ export function SavingsGoalsModal({ isOpen, onClose }: SavingsGoalsModalProps) {
       return;
     }
 
-    const targetRupees = parseFloat(targetAmountInput);
-    if (isNaN(targetRupees) || targetRupees <= 0) {
-      setFormError('Please enter a valid target amount.');
+    const targetRupees = Number(targetAmountInput);
+    if (!Number.isFinite(targetRupees) || targetRupees <= 0 || targetRupees > 100_000_000) {
+      setFormError('Please enter a valid target amount (up to ₹10 Crore).');
       return;
     }
 
@@ -87,7 +87,11 @@ export function SavingsGoalsModal({ isOpen, onClose }: SavingsGoalsModalProps) {
       return;
     }
 
-    const savedRupees = parseFloat(currentSavedInput) || 0;
+    const savedRupees = currentSavedInput ? Number(currentSavedInput) : 0;
+    if (!Number.isFinite(savedRupees) || savedRupees < 0 || savedRupees > 100_000_000) {
+      setFormError('Please enter a valid saved amount.');
+      return;
+    }
     const newGoal: StoredGoal = {
       id: `goal-${Date.now()}`,
       name: nameInput.trim(),

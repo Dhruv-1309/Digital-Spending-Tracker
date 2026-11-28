@@ -9,4 +9,4 @@ Allow: /api/docs
 Disallow: /audit
 Disallow: /design
 
-Sitemap: https://moneytracker.app/sitemap.xml
+Sitemap: https://pocketlog.app/sitemap.xml

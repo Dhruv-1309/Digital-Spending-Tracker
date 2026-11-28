@@ -11,10 +11,13 @@ export interface SegmentedControlProps {
   value: string;
   onChange: (value: string) => void;
   size?: 'sm' | 'md';
+  tone?: 'surface' | 'accent';
+  fullWidth?: boolean;
   disabled?: boolean;
   className?: string;
   id?: string;
   name?: string;
+  'aria-label'?: string;
 }
 
 /**
@@ -27,10 +30,13 @@ export function SegmentedControl({
   value,
   onChange,
   size = 'md',
+  tone = 'surface',
+  fullWidth = false,
   disabled = false,
   className = '',
   id,
   name,
+  'aria-label': ariaLabel,
 }: SegmentedControlProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [indicatorStyle, setIndicatorStyle] = useState<{ left: number; width: number; height: number }>({
@@ -41,6 +47,10 @@ export function SegmentedControl({
   // Update sliding indicator position
   const updateIndicator = useCallback(() => {
     if (!containerRef.current) return;
+    if (!value) {
+      setIndicatorStyle({ left: 0, width: 0, height: 0 });
+      return;
+    }
     const activeEl = containerRef.current.querySelector<HTMLButtonElement>(`[data-value="${value}"]`);
     if (activeEl) {
       setIndicatorStyle({
@@ -48,6 +58,8 @@ export function SegmentedControl({
         width: activeEl.offsetWidth,
         height: activeEl.offsetHeight,
       });
+    } else {
+      setIndicatorStyle({ left: 0, width: 0, height: 0 });
     }
   }, [value]);
 
@@ -58,7 +70,15 @@ export function SegmentedControl({
   useEffect(() => {
     const handleResize = () => updateIndicator();
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      observer = new ResizeObserver(() => updateIndicator());
+      observer.observe(containerRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      observer?.disconnect();
+    };
   }, [updateIndicator]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -94,16 +114,28 @@ export function SegmentedControl({
   };
 
   const heightClass = size === 'sm' ? 'h-9 p-0.5' : 'h-11 p-1';
-  const textClass = size === 'sm' ? 'text-xs px-3' : 'text-sm px-4';
+  const textClass = size === 'sm' ? 'text-xs px-2.5 sm:px-3' : 'text-xs sm:text-sm px-2.5 sm:px-4';
+  const focusableIndex = Math.max(0, options.findIndex((opt) => opt.value === value));
+
+  const layoutClass = fullWidth
+    ? 'grid w-full grid-cols-2'
+    : 'inline-flex items-center';
+
+  const indicatorClasses =
+    tone === 'accent'
+      ? 'bg-accent shadow-1 border border-accent'
+      : 'bg-surface shadow-1 border border-line';
 
   return (
     <div
       ref={containerRef}
       id={id}
       role="radiogroup"
+      aria-label={ariaLabel}
       aria-disabled={disabled}
       onKeyDown={handleKeyDown}
-      className={`relative inline-flex items-center bg-surface-2 rounded-btn select-none border border-line ${heightClass} ${
+      style={fullWidth && options.length !== 2 ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
+      className={`relative ${layoutClass} bg-surface-2 rounded-btn select-none border border-line ${heightClass} ${
         disabled ? 'opacity-45 pointer-events-none' : ''
       } ${className}`}
     >
@@ -119,13 +151,18 @@ export function SegmentedControl({
             transitionDuration: 'var(--dur-base)',
             transitionTimingFunction: 'var(--ease-standard)',
           }}
-          className="absolute top-1 bottom-1 left-0 rounded-btn bg-surface shadow-1 border border-line-strong/40 pointer-events-none"
+          className={`absolute top-1 bottom-1 left-0 rounded-btn pointer-events-none ${indicatorClasses}`}
         />
       )}
 
       {/* Option items */}
-      {options.map((option) => {
+      {options.map((option, idx) => {
         const isSelected = option.value === value;
+        const selectedTextClass =
+          tone === 'accent'
+            ? 'text-[var(--accent-ink)] font-semibold'
+            : 'text-ink font-semibold';
+
         return (
           <button
             key={option.value}
@@ -134,15 +171,15 @@ export function SegmentedControl({
             name={name}
             data-value={option.value}
             aria-checked={isSelected}
-            tabIndex={isSelected ? 0 : -1}
+            tabIndex={idx === focusableIndex ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(option.value)}
-            className={`relative z-10 flex-1 inline-flex items-center justify-center gap-1.5 h-full font-medium font-sans rounded-btn transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${textClass} ${
-              isSelected ? 'text-ink font-semibold' : 'text-ink-2 hover:text-ink'
+            className={`relative z-10 flex-1 inline-flex items-center justify-center gap-1.5 h-full font-medium font-sans rounded-btn whitespace-nowrap transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${textClass} ${
+              isSelected ? selectedTextClass : 'text-ink-2 hover:text-ink'
             }`}
           >
             {option.icon && <span className="inline-flex shrink-0">{option.icon}</span>}
-            <span>{option.label}</span>
+            <span className="whitespace-nowrap">{option.label}</span>
           </button>
         );
       })}

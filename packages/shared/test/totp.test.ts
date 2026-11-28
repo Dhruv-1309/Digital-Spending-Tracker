@@ -100,10 +100,34 @@ describe('TOTP (Time-Based One-Time Password) - RFC 6238', () => {
   });
 
   it('constructs standard otpauth URI for authenticator app configuration', () => {
-    const uri = generateTotpUri('JBSWY3DPEHPK3PXP', 'alice@example.com', 'MoneyTracker');
-    expect(uri).toContain('otpauth://totp/MoneyTracker:alice%40example.com');
+    const uri = generateTotpUri('JBSWY3DPEHPK3PXP', 'alice@example.com', 'PocketLog');
+    expect(uri).toContain('otpauth://totp/PocketLog:alice%40example.com');
     expect(uri).toContain('secret=JBSWY3DPEHPK3PXP');
-    expect(uri).toContain('issuer=MoneyTracker');
+    expect(uri).toContain('issuer=PocketLog');
     expect(uri).toContain('digits=6');
+  });
+
+  it('rejects replayed TOTP codes from the same or earlier timeStep when lastUsedTimeStep is enforced', async () => {
+    const fixedTime = 1700000000000;
+    const code = await generateTotpCode(rfcSecret, fixedTime);
+
+    const first = await verifyTotpCode(rfcSecret, code, { timestampMs: fixedTime });
+    expect(first.valid).toBe(true);
+    expect(typeof first.timeStep).toBe('number');
+
+    const replaySameStep = await verifyTotpCode(rfcSecret, code, {
+      timestampMs: fixedTime,
+      lastUsedTimeStep: first.timeStep,
+    });
+    expect(replaySameStep.valid).toBe(false);
+
+    const nextStepTime = fixedTime + 30_000;
+    const nextCode = await generateTotpCode(rfcSecret, nextStepTime);
+    const nextResult = await verifyTotpCode(rfcSecret, nextCode, {
+      timestampMs: nextStepTime,
+      lastUsedTimeStep: first.timeStep,
+    });
+    expect(nextResult.valid).toBe(true);
+    expect(nextResult.timeStep).toBe((first.timeStep ?? 0) + 1);
   });
 });

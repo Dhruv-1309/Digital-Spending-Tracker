@@ -127,29 +127,29 @@ describe('Dynamic document.title & Accessible Route-Change Focus Management (UX-
   }
 
   describe('Tab Navigation document.title Updates', () => {
-    it('sets document.title to "Dashboard — MoneyTracker" for dashboard tab', () => {
+    it('sets document.title to "Dashboard — PocketLog" for dashboard tab', () => {
       renderAppShell('dashboard');
-      expect(document.title).toBe('Dashboard — MoneyTracker');
+      expect(document.title).toBe('Dashboard — PocketLog');
     });
 
-    it('sets document.title to "Transactions — MoneyTracker" for transactions tab', () => {
+    it('sets document.title to "Transactions — PocketLog" for transactions tab', () => {
       renderAppShell('transactions');
-      expect(document.title).toBe('Transactions — MoneyTracker');
+      expect(document.title).toBe('Transactions — PocketLog');
     });
 
-    it('sets document.title to "Autopay — MoneyTracker" for autopay tab', () => {
+    it('sets document.title to "Autopay — PocketLog" for autopay tab', () => {
       renderAppShell('autopay');
-      expect(document.title).toBe('Autopay — MoneyTracker');
+      expect(document.title).toBe('Autopay — PocketLog');
     });
 
-    it('sets document.title to "Analytics — MoneyTracker" for analytics tab', () => {
+    it('sets document.title to "Analytics — PocketLog" for analytics tab', () => {
       renderAppShell('analytics');
-      expect(document.title).toBe('Analytics — MoneyTracker');
+      expect(document.title).toBe('Analytics — PocketLog');
     });
 
-    it('sets document.title to "Add Transaction — MoneyTracker" for add-transaction tab', () => {
+    it('sets document.title to "Add Transaction — PocketLog" for add-transaction tab', () => {
       renderAppShell('add-transaction');
-      expect(document.title).toBe('Add Transaction — MoneyTracker');
+      expect(document.title).toBe('Add Transaction — PocketLog');
     });
   });
 
@@ -189,7 +189,7 @@ describe('Dynamic document.title & Accessible Route-Change Focus Management (UX-
       );
 
       const txHeading = screen.getByRole('heading', { level: 1, name: 'Transactions' });
-      expect(document.title).toBe('Transactions — MoneyTracker');
+      expect(document.title).toBe('Transactions — PocketLog');
       expect(document.activeElement).toBe(txHeading);
     });
   });
@@ -198,31 +198,31 @@ describe('Dynamic document.title & Accessible Route-Change Focus Management (UX-
     it('sets document.title for /terms route', () => {
       window.history.replaceState({}, '', '/terms');
       render(<App />);
-      expect(document.title).toBe('Terms and Conditions — MoneyTracker');
+      expect(document.title).toBe('Terms and Conditions — PocketLog');
     });
 
     it('sets document.title for /privacy route', () => {
       window.history.replaceState({}, '', '/privacy');
       render(<App />);
-      expect(document.title).toBe('Privacy Policy — MoneyTracker');
+      expect(document.title).toBe('Privacy Policy — PocketLog');
     });
 
     it('sets document.title for /help route', () => {
       window.history.replaceState({}, '', '/help');
       render(<App />);
-      expect(document.title).toBe('Help & Support — MoneyTracker');
+      expect(document.title).toBe('Help & Support — PocketLog');
     });
 
     it('sets document.title for unknown route (404)', () => {
       window.history.replaceState({}, '', '/non-existent-page-route-12345');
       render(<App />);
-      expect(document.title).toBe('Page Not Found — MoneyTracker');
+      expect(document.title).toBe('Page Not Found — PocketLog');
     });
 
     it('sets document.title for landing page (#landing)', () => {
       window.location.hash = '#landing';
       render(<App />);
-      expect(document.title).toBe('MoneyTracker — Smart Cashflow & Spending Tracker');
+      expect(document.title).toBe('PocketLog — Track daily. Spend clearly.');
       window.location.hash = '';
     });
   });

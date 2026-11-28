@@ -30,12 +30,16 @@ interface Stored2FAConfig {
   secret: string;
   recoveryCodes: string[];
   enabledAt?: string;
+  lastVerifiedStep?: number;
 }
+
+const MAX_TOTP_ATTEMPTS = 5;
+const TOTP_LOCKOUT_MS = 30_000;
 
 export function TwoFactorModal({
   isOpen,
   onClose,
-  userEmail = 'user@moneytracker.local',
+  userEmail = 'user@pocketlog.local',
   onStatusChange,
 }: TwoFactorModalProps) {
   const toastContext = useContext(ToastContext);
@@ -63,6 +67,8 @@ export function TwoFactorModal({
   const [verifyError, setVerifyError] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [disableConfirm, setDisableConfirm] = useState<boolean>(false);
+  const [failedAttempts, setFailedAttempts] = useState<number>(0);
+  const [lockedUntil, setLockedUntil] = useState<number>(0);
 
   // Sync state whenever modal opens
   useEffect(() => {
@@ -106,6 +112,12 @@ export function TwoFactorModal({
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
+    const now = Date.now();
+    if (lockedUntil > now) {
+      const secs = Math.ceil((lockedUntil - now) / 1000);
+      setVerifyError(`Too many failed attempts. Please wait ${secs}s before trying again.`);
+      return;
+    }
     if (!/^\d{6}$/.test(verificationCode.trim())) {
       setVerifyError('Please enter a 6-digit numeric verification code.');
       return;
@@ -115,15 +127,20 @@ export function TwoFactorModal({
     setVerifyError('');
 
     try {
-      const result = await verifyTotpCode(tempSecret, verificationCode.trim());
+      const result = await verifyTotpCode(tempSecret, verificationCode.trim(), {
+        lastUsedTimeStep: config?.lastVerifiedStep,
+      });
       if (result.valid) {
         const newConfig: Stored2FAConfig = {
           enabled: true,
           secret: tempSecret,
           recoveryCodes: tempRecoveryCodes,
           enabledAt: new Date().toISOString(),
+          lastVerifiedStep: result.timeStep,
         };
 
+        setFailedAttempts(0);
+        setLockedUntil(0);
         setConfig(newConfig);
         try {
           localStorage.setItem(storageKey, JSON.stringify(newConfig));
@@ -135,7 +152,15 @@ export function TwoFactorModal({
         setStep('recovery');
         showToast('Two-factor authentication successfully verified!', 'success');
       } else {
-        setVerifyError('Invalid code. Ensure your device time is synchronized and try again.');
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        if (nextAttempts >= MAX_TOTP_ATTEMPTS) {
+          setLockedUntil(Date.now() + TOTP_LOCKOUT_MS);
+          setFailedAttempts(0);
+          setVerifyError('Too many failed attempts. Verification locked for 30 seconds.');
+        } else {
+          setVerifyError('Invalid code. Ensure your device time is synchronized and try again.');
+        }
       }
     } catch {
       setVerifyError('Verification failed. Please try again.');
@@ -177,7 +202,7 @@ export function TwoFactorModal({
 
   const handleDownloadRecoveryCodes = (codes: string[]) => {
     const text = [
-      'MoneyTracker Two-Factor Authentication Recovery Backup Codes',
+      'PocketLog Two-Factor Authentication Recovery Backup Codes',
       `Account: ${userEmail}`,
       `Created: ${new Date().toISOString()}`,
       '',
@@ -192,7 +217,7 @@ export function TwoFactorModal({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `moneytracker-recovery-codes-${new Date().toISOString().slice(0, 10)}.txt`;
+    link.download = `pocketlog-recovery-codes-${new Date().toISOString().slice(0, 10)}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -426,7 +451,7 @@ export function TwoFactorModal({
             /* Step 2: Secret Key & Manual Entry */
             <div className="space-y-4">
               <div className="p-3.5 rounded-card bg-accent-tint/20 border border-accent/20 text-xs text-ink-2 space-y-2">
-                <p className="font-semibold text-accent">1. Add MoneyTracker to your authenticator</p>
+                <p className="font-semibold text-accent">1. Add PocketLog to your authenticator</p>
                 <p>
                   Open your authenticator app and choose &ldquo;Add Account&rdquo; &rarr; &ldquo;Enter a setup key&rdquo; (or open the URI link below).
                 </p>

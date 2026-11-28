@@ -22,6 +22,11 @@ import { apiClient } from './apiClient';
 import { syncQueue } from './syncQueue';
 import { toUserFriendlyError } from '../lib/errorMessages';
 import { logger } from '../lib/logger';
+import {
+  getLastAuthMethod,
+  recordSessionStart,
+  setLastAuthMethod,
+} from './session';
 import type { UserProfile } from '../types';
 
 export function mapFirebaseUser(user: User): UserProfile {
@@ -65,6 +70,8 @@ export async function signInWithEmail(
 
   try {
     await signInWithEmailAndPassword(auth, email, password);
+    recordSessionStart();
+    setLastAuthMethod('password');
   } catch (error: unknown) {
     const err = error as { code?: string; message?: string };
 
@@ -116,22 +123,32 @@ export async function signUpWithEmail(
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       if (data?.error?.code === 'RATE_LIMIT_EXCEEDED') {
-        throw new Error('Too many registration attempts. Please wait a moment and try again.');
+        throw Object.assign(new Error('Too many registration attempts. Please wait a moment and try again.'), {
+          isPreFlightRejection: true,
+        });
       }
       if (data?.error?.message) {
-        throw new Error(data.error.message);
+        throw Object.assign(new Error(data.error.message), { isPreFlightRejection: true });
       }
+      throw Object.assign(new Error('Security verification failed. Please try again.'), {
+        isPreFlightRejection: true,
+      });
     }
   } catch (rateErr: unknown) {
+    if ((rateErr as { isPreFlightRejection?: boolean })?.isPreFlightRejection) {
+      throw rateErr;
+    }
     const msg = (rateErr as Error)?.message || '';
     if (msg.includes('registration attempts') || msg.includes('verification')) {
       throw rateErr;
     }
-    // Network error or local offline mode: continue gracefully
+    // Network error when offline / API unreachable in unit tests: continue gracefully
   }
 
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
+    recordSessionStart();
+    setLastAuthMethod('password');
     try {
       await sendEmailVerification(cred.user);
     } catch (err: unknown) {
@@ -171,6 +188,8 @@ export async function handleRedirectResult(): Promise<UserProfile | null> {
   try {
     const result = await getRedirectResult(auth);
     if (result?.user) {
+      recordSessionStart();
+      setLastAuthMethod('google');
       return mapFirebaseUser(result.user);
     }
     return null;
@@ -187,6 +206,8 @@ export async function signInWithGoogle(): Promise<void> {
 
   try {
     await signInWithPopup(auth, provider);
+    recordSessionStart();
+    setLastAuthMethod('google');
   } catch (error: unknown) {
     const err = error as { code?: string; message?: string };
     if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
@@ -245,6 +266,11 @@ export async function sendPasswordReset(email: string): Promise<void> {
 
 export async function signOutUser(): Promise<void> {
   const auth = getFirebaseAuth();
+  const preservedAuthMethod = getLastAuthMethod();
+
+  if (auth.currentUser) {
+    await apiClient.revokeSessions?.().catch(() => {});
+  }
 
   try {
     await syncQueue.clearAll();
@@ -255,6 +281,9 @@ export async function signOutUser(): Promise<void> {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.clear();
+      if (preservedAuthMethod) {
+        setLastAuthMethod(preservedAuthMethod);
+      }
     }
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.clear();
@@ -281,6 +310,8 @@ export async function updateUserPassword(newPassword: string): Promise<void> {
   if (!user) throw new Error('Please sign in to update your password.');
   try {
     await updatePassword(user, newPassword);
+    // Revoke existing refresh tokens across other sessions after password change
+    await apiClient.revokeSessions?.().catch(() => {});
   } catch (err: unknown) {
     throw new Error(toUserFriendlyError(err, 'Unable to update password. Please try again.'));
   }
@@ -289,6 +320,18 @@ export async function updateUserPassword(newPassword: string): Promise<void> {
 export async function deleteUserAccount(): Promise<void> {
   const user = getFirebaseAuth().currentUser;
   if (!user) throw new Error('Please sign in to manage your account.');
+
+  // Ensure recent authentication BEFORE wiping backend PostgreSQL records
+  const lastSignInStr = user.metadata?.lastSignInTime;
+  if (lastSignInStr) {
+    const lastSignInMs = Date.parse(lastSignInStr);
+    if (!Number.isNaN(lastSignInMs) && Date.now() - lastSignInMs > 4 * 60 * 1000) {
+      throw Object.assign(
+        new Error('For security reasons, please verify your identity before deleting your account.'),
+        { code: 'auth/requires-recent-login' },
+      );
+    }
+  }
 
   await apiClient.deleteMe().catch(() => {
     // If backend delete failed or user already wiped in DB, proceed with local and auth cleanup

@@ -107,7 +107,7 @@ export function generateRecoveryCodes(count = 8): string[] {
 export function generateTotpUri(
   secret: string,
   accountName: string,
-  issuer = 'MoneyTracker',
+  issuer = 'PocketLog',
 ): string {
   const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(accountName)}`;
   const cleanSecret = secret.replace(/\s+/g, '');
@@ -164,15 +164,27 @@ export interface VerifyTotpOptions {
   window?: number; // Check +/- window time steps (default: 1, allowing 30s drift)
   timestampMs?: number;
   timeStepSeconds?: number;
+  lastUsedTimeStep?: number; // Replay protection: reject any matched step <= lastUsedTimeStep
 }
 
 export interface VerifyTotpResult {
   valid: boolean;
   stepOffset: number;
+  timeStep?: number;
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 /**
- * Verifies a 6-digit TOTP token against a Base32 secret with drift tolerance.
+ * Verifies a 6-digit TOTP token against a Base32 secret with drift tolerance,
+ * constant-time comparison, and optional replay protection.
  */
 export async function verifyTotpCode(
   secret: string,
@@ -187,13 +199,26 @@ export async function verifyTotpCode(
   const window = options.window ?? 1;
   const timeStepSeconds = options.timeStepSeconds ?? 30;
   const baseTime = options.timestampMs ?? Date.now();
+  const currentStep = Math.floor(baseTime / 1000 / timeStepSeconds);
+
+  let matchedOffset: number | null = null;
+  let matchedStep: number | null = null;
 
   for (let offset = -window; offset <= window; offset++) {
+    const step = currentStep + offset;
     const testTime = baseTime + offset * timeStepSeconds * 1000;
     const generated = await generateTotpCode(secret, testTime, timeStepSeconds);
-    if (generated === cleanToken) {
-      return { valid: true, stepOffset: offset };
+    if (constantTimeEqual(generated, cleanToken)) {
+      matchedOffset = offset;
+      matchedStep = step;
     }
+  }
+
+  if (matchedOffset !== null && matchedStep !== null) {
+    if (options.lastUsedTimeStep !== undefined && matchedStep <= options.lastUsedTimeStep) {
+      return { valid: false, stepOffset: 0 };
+    }
+    return { valid: true, stepOffset: matchedOffset, timeStep: matchedStep };
   }
 
   return { valid: false, stepOffset: 0 };

@@ -136,6 +136,9 @@ export function matchMerchantRule(
   return null;
 }
 
+const MAX_BANK_IMPORT_ROWS = 5_000;
+const MAX_BANK_AMOUNT_RUPEES = 100_000_000;
+
 /**
  * Normalizes varied bank statement date representations to standard YYYY-MM-DD.
  * Handles DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD, MM/DD/YYYY, etc.
@@ -146,8 +149,10 @@ export function parseBankDate(dateStr: string, preferredFormat?: string): string
 
   // ISO YYYY-MM-DD
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const d = new Date(trimmed);
-    return isNaN(d.getTime()) ? '' : trimmed;
+    const [y, m, d] = trimmed.split('-').map(Number);
+    if (y < 1970 || y > 2100) return '';
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? trimmed : '';
   }
 
   // DD/MM/YYYY or DD-MM-YYYY
@@ -173,7 +178,7 @@ export function parseBankDate(dateStr: string, preferredFormat?: string): string
       month = temp;
     }
 
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+    if (year >= 1970 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
       const mm = String(month).padStart(2, '0');
       const dd = String(day).padStart(2, '0');
       return `${year}-${mm}-${dd}`;
@@ -184,6 +189,7 @@ export function parseBankDate(dateStr: string, preferredFormat?: string): string
   const parsed = new Date(trimmed);
   if (!isNaN(parsed.getTime())) {
     const y = parsed.getFullYear();
+    if (y < 1970 || y > 2100) return '';
     const m = String(parsed.getMonth() + 1).padStart(2, '0');
     const d = String(parsed.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
@@ -440,7 +446,7 @@ export function generateBankImportPreview(params: {
   let totalIncomePaise = 0;
   let totalExpensePaise = 0;
 
-  for (let i = 1; i < records.length; i += 1) {
+  for (let i = 1; i < Math.min(records.length, MAX_BANK_IMPORT_ROWS + 1); i += 1) {
     const line = records[i];
     // Skip empty lines
     if (line.every((cell) => !cell.trim())) continue;
@@ -454,7 +460,7 @@ export function generateBankImportPreview(params: {
     const parsedDate = parseBankDate(dateRaw, m.dateFormat);
 
     const descRaw = descIdx >= 0 ? line[descIdx] || '' : '';
-    const description = descRaw.trim();
+    const description = descRaw.trim().slice(0, 255);
 
     let amount = 0;
     let type: 'expense' | 'income' = 'expense';
@@ -463,7 +469,12 @@ export function generateBankImportPreview(params: {
       const debitRaw = debitIdx >= 0 ? line[debitIdx] || '' : '';
       const creditRaw = creditIdx >= 0 ? line[creditIdx] || '' : '';
 
-      const cleanNum = (str: string) => Math.abs(parseFloat(str.replace(/,/g, '').trim()) || 0);
+      const cleanNum = (str: string) => {
+        const cleaned = str.replace(/,/g, '').trim();
+        if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return 0;
+        const val = Math.abs(Number(cleaned));
+        return Number.isFinite(val) && val <= MAX_BANK_AMOUNT_RUPEES ? val : 0;
+      };
       const debitVal = cleanNum(debitRaw);
       const creditVal = cleanNum(creditRaw);
 
@@ -479,8 +490,9 @@ export function generateBankImportPreview(params: {
       }
     } else if (amountIdx >= 0) {
       const rawAmtStr = (line[amountIdx] || '').replace(/,/g, '').trim();
-      const rawAmt = parseFloat(rawAmtStr);
-      if (isNaN(rawAmt) || rawAmt === 0) continue;
+      if (!/^[+-]?\d+(\.\d+)?$/.test(rawAmtStr)) continue;
+      const rawAmt = Number(rawAmtStr);
+      if (!Number.isFinite(rawAmt) || rawAmt === 0 || Math.abs(rawAmt) > MAX_BANK_AMOUNT_RUPEES) continue;
 
       amount = Math.abs(rawAmt);
       if (typeIdx >= 0) {

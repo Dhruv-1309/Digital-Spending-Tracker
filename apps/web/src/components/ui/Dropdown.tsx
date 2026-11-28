@@ -21,6 +21,8 @@ export interface DropdownProps {
   errorMessage?: string;
   className?: string;
   disabled?: boolean;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -46,8 +48,18 @@ export function Dropdown({
   errorMessage,
   className = '',
   disabled = false,
+  isOpen: controlledOpen,
+  onOpenChange,
 }: DropdownProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const isOpen = isControlled ? controlledOpen : internalOpen;
+  const onOpenChangeRef = useRef(onOpenChange);
+
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
+
   const [openUpward, setOpenUpward] = useState(false);
   const [typeAheadBuffer, setTypeAheadBuffer] = useState('');
   const typeAheadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -60,17 +72,28 @@ export function Dropdown({
   const isPlaceholder = !selectedOption || selectedOption.value === '';
   const displayText = selectedOption ? selectedOption.label : placeholder;
 
+  const setOpenState = useCallback(
+    (next: boolean) => {
+      if (!isControlled) {
+        setInternalOpen(next);
+      }
+      onOpenChangeRef.current?.(next);
+    },
+    [isControlled],
+  );
+
   const closeDropdown = useCallback(() => {
-    setIsOpen(false);
-  }, []);
+    setOpenState(false);
+  }, [setOpenState]);
 
   // Check viewport position to open upward if there is no space below
   const updatePlacement = useCallback(() => {
-    if (!triggerRef.current) return;
+    if (!triggerRef.current || typeof window === 'undefined') return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const dropdownHeight = Math.min(options.length * 40 + 16, 240);
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
+    const dropdownHeight = Math.min(options.length * 40 + 16, 288);
+    const bottomReserved = window.innerWidth < 1025 ? 72 : 12;
+    const spaceBelow = window.innerHeight - rect.bottom - bottomReserved;
+    const spaceAbove = rect.top - 72;
 
     if (spaceBelow < dropdownHeight && spaceAbove > spaceBelow) {
       setOpenUpward(true);
@@ -79,28 +102,54 @@ export function Dropdown({
     }
   }, [options.length]);
 
-  // Handle outside clicks
   useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
+    if (isOpen) {
+      updatePlacement();
+    }
+  }, [isOpen, updatePlacement]);
+
+  // Handle outside clicks (capture-phase pointerdown + click), tabbing out (focusin), and Escape
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsidePointer = (e: Event) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
         closeDropdown();
       }
     };
 
-    if (isOpen) {
-      document.addEventListener('click', handleOutsideClick);
-    }
+    const handleFocusIn = (e: FocusEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        closeDropdown();
+      }
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeDropdown();
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointer, { capture: true });
+    document.addEventListener('click', handleOutsidePointer, { capture: true });
+    document.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('click', handleOutsideClick);
+      document.removeEventListener('pointerdown', handleOutsidePointer, { capture: true });
+      document.removeEventListener('click', handleOutsidePointer, { capture: true });
+      document.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen, closeDropdown]);
 
-  const handleToggle = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleToggle = () => {
     if (disabled) return;
     if (!isOpen) {
       updatePlacement();
-      setIsOpen(true);
+      setOpenState(true);
     } else {
       closeDropdown();
     }
@@ -113,7 +162,7 @@ export function Dropdown({
       e.preventDefault();
       if (!isOpen) {
         updatePlacement();
-        setIsOpen(true);
+        setOpenState(true);
       } else {
         closeDropdown();
       }
@@ -121,7 +170,7 @@ export function Dropdown({
       e.preventDefault();
       if (!isOpen) {
         updatePlacement();
-        setIsOpen(true);
+        setOpenState(true);
       }
       setTimeout(() => {
         const optionEls = optionsRef.current?.querySelectorAll<HTMLDivElement>('[role="option"]');
@@ -131,7 +180,8 @@ export function Dropdown({
           optionEls[targetIdx]?.focus();
         }
       }, 50);
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
       closeDropdown();
       triggerRef.current?.focus();
     }
@@ -188,11 +238,12 @@ export function Dropdown({
   };
 
   const inputId = id || (label ? `dropdown-${label.toLowerCase().replace(/\s+/g, '-')}` : undefined);
+  const listboxId = inputId ? `${inputId}-listbox` : undefined;
   const isInvalid = hasError || Boolean(errorMessage);
 
   const borderStyles = isInvalid
-    ? 'border-danger focus:border-danger focus:ring-danger'
-    : 'border-line-strong hover:border-ink-2 focus:border-accent focus:ring-accent';
+    ? 'border-danger focus:border-danger focus:ring-danger focus-visible:border-danger focus-visible:ring-danger'
+    : 'border-line-strong hover:border-ink-2 focus:border-accent focus:ring-accent focus-visible:border-accent focus-visible:ring-accent';
 
   return (
     <div ref={wrapperRef} className={`relative flex flex-col gap-1.5 w-full ${className}`}>
@@ -227,10 +278,11 @@ export function Dropdown({
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-controls={isOpen ? listboxId : undefined}
         aria-label={label ? `${label}, ${displayText}` : displayText}
         onClick={handleToggle}
         onKeyDown={handleTriggerKeyDown}
-        className={`h-[44px] w-full rounded-btn bg-surface px-3.5 flex items-center justify-between text-sm font-sans text-ink border transition-[border-color,box-shadow,background-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed disabled:bg-surface-2 ${borderStyles}`}
+        className={`h-[44px] w-full rounded-btn bg-surface px-3.5 flex items-center justify-between text-sm font-sans text-ink border outline-none focus:outline-none transition-[border-color,box-shadow,background-color] duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-45 disabled:cursor-not-allowed disabled:bg-surface-2 ${borderStyles}`}
       >
         <span className="flex items-center gap-2 truncate">
           {selectedOption?.icon && <span className="inline-flex shrink-0">{selectedOption.icon}</span>}
@@ -251,7 +303,9 @@ export function Dropdown({
         {isOpen && (
           <m.div
             ref={optionsRef}
+            id={listboxId}
             role="listbox"
+            aria-label={label ? `${label} options` : 'Options'}
             tabIndex={-1}
             aria-activedescendant={selectedOption ? `opt-${selectedOption.value}` : undefined}
             initial={{ opacity: 0, scale: 0.96 }}
@@ -268,7 +322,7 @@ export function Dropdown({
             style={{
               transformOrigin: openUpward ? 'bottom center' : 'top center',
             }}
-            className={`absolute z-50 left-0 right-0 max-h-60 overflow-y-auto rounded-btn bg-surface border border-line shadow-2 p-1 focus:outline-none ${
+            className={`dropdown-scroll absolute z-50 left-0 right-0 max-h-72 overflow-y-auto rounded-btn bg-surface border border-line shadow-2 p-1 focus:outline-none ${
               openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
             }`}
           >
@@ -280,12 +334,12 @@ export function Dropdown({
                   id={`opt-${option.value}`}
                   role="option"
                   aria-selected={isSelected}
-                  tabIndex={0}
+                  tabIndex={-1}
                   onClick={() => handleOptionSelect(option.value)}
                   onKeyDown={(e) => handleOptionKeyDown(e, option.value, idx)}
                   className={`h-10 px-3 flex items-center justify-between rounded-btn text-sm font-sans cursor-pointer select-none transition-colors duration-fast focus-visible:outline-none focus-visible:bg-surface-2 ${
                     isSelected
-                      ? 'bg-accent-tint text-accent font-medium'
+                      ? 'bg-accent-tint text-[var(--accent-link)] font-medium'
                       : 'text-ink hover:bg-surface-2'
                   }`}
                 >
@@ -295,7 +349,7 @@ export function Dropdown({
                   </span>
 
                   {isSelected && (
-                    <span className="text-accent shrink-0 ml-2">
+                    <span className="text-[var(--accent-link)] shrink-0 ml-2">
                       <CheckIcon size={16} />
                     </span>
                   )}

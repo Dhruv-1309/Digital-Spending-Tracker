@@ -31,6 +31,8 @@ export interface EncryptedBackupModalProps {
   onRestoreBudgetGoal?: (newBudgetGoal: BudgetGoal) => Promise<boolean>;
 }
 
+const MAX_BACKUP_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB limit
+
 export function EncryptedBackupModal({
   isOpen,
   onClose,
@@ -101,7 +103,7 @@ export function EncryptedBackupModal({
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       const datePart = getLocalDateString();
-      const filename = `moneytracker_encrypted_backup_${datePart}.enc`;
+      const filename = `pocketlog-encrypted-backup-${datePart}.enc`;
 
       link.href = url;
       link.download = filename;
@@ -125,6 +127,10 @@ export function EncryptedBackupModal({
     e.preventDefault();
     if (!selectedFile) {
       showToast('Please select an encrypted backup file (.enc).', 'error');
+      return;
+    }
+    if (selectedFile.size > MAX_BACKUP_FILE_SIZE_BYTES) {
+      showToast('File size exceeds the 5MB limit. Please select a smaller backup file.', 'error');
       return;
     }
     if (!restorePassphrase) {
@@ -241,7 +247,7 @@ export function EncryptedBackupModal({
                   </div>
                   <p className="text-slate-600 dark:text-slate-300">
                     Your backup is encrypted directly in your browser. Without your passphrase, no one (not
-                    even MoneyTracker) can recover your data.
+                    even PocketLog) can recover your data.
                   </p>
                 </div>
 

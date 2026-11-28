@@ -11,6 +11,7 @@ import {
   exportTransactionsCsv,
   exportTransactionsJson,
 } from '../lib/transactions';
+import { getCategoryBadgeColor } from '../components/ui/categoryColors';
 import type { Transaction, CategoriesMap, AutopayPlan, BudgetGoal } from '../types';
 
 const mockCategories: CategoriesMap = {
@@ -256,9 +257,39 @@ describe('Phase 5: Transactions Redesign Screen', () => {
   });
 
   /* ========================================================================
-     1. Filter Bar
+     1. Utility Row, Summary Strip & Filter Bar
      ======================================================================== */
-  describe('1. Filter Bar (sticky, search, segmented control, dropdowns, chips)', () => {
+  describe('1. Utility Row, Summary Strip & Filter Bar', () => {
+    it('renders compact utility row without duplicate heading or + New button', () => {
+      renderTransactions();
+
+      expect(screen.queryByRole('heading', { name: 'Transactions' })).not.toBeInTheDocument();
+      expect(document.getElementById('txNewBtn')).not.toBeInTheDocument();
+
+      const countEl = document.getElementById('txCount');
+      expect(countEl).toHaveTextContent('12 transactions');
+      expect(document.getElementById('txTrashBtn')).toBeInTheDocument();
+      expect(document.getElementById('txMoreMenuBtn')).toBeInTheDocument();
+    });
+
+    it('uses singular "1 transaction" when count is 1', () => {
+      renderTransactions({ transactions: [mockTransactions[0]] });
+      expect(document.getElementById('txCount')).toHaveTextContent('1 transaction');
+    });
+
+    it('renders Income, Expenses, and Net Flow summary without Filtered pill until a filter is active', () => {
+      renderTransactions();
+
+      expect(screen.getAllByText('Income').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText('Expenses').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText('Net Flow')).toBeInTheDocument();
+      expect(screen.queryByTestId('tx-filtered-indicator')).not.toBeInTheDocument();
+
+      // Activate type filter -> Filtered indicator appears
+      fireEvent.click(screen.getByRole('radio', { name: 'Expenses' }));
+      expect(screen.getByTestId('tx-filtered-indicator')).toHaveTextContent('Filtered');
+    });
+
     it('renders search input, type segmented control, month dropdown, and sort dropdown', () => {
       renderTransactions();
 
@@ -269,6 +300,36 @@ describe('Phase 5: Transactions Redesign Screen', () => {
 
       const selects = screen.getAllByRole('combobox');
       expect(selects.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('allows only one filter dropdown or menu to be open at a time', () => {
+      renderTransactions();
+
+      const monthTrigger = screen.getByRole('combobox', { name: /All Months/i });
+      const sortTrigger = screen.getByRole('combobox', { name: /Date: Newest/i });
+      const moreBtn = document.getElementById('txMoreMenuBtn')!;
+
+      fireEvent.click(monthTrigger);
+      expect(monthTrigger).toHaveAttribute('aria-expanded', 'true');
+      expect(sortTrigger).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(sortTrigger);
+      expect(monthTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(sortTrigger).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.click(moreBtn);
+      expect(sortTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('focuses search input when pressing "/" outside form fields', () => {
+      renderTransactions();
+
+      const searchInput = document.getElementById('txSearch') as HTMLInputElement;
+      expect(document.activeElement).not.toBe(searchInput);
+
+      fireEvent.keyDown(window, { key: '/' });
+      expect(document.activeElement).toBe(searchInput);
     });
 
     it('filters live when typing into search input and displays active chip', async () => {
@@ -352,33 +413,92 @@ describe('Phase 5: Transactions Redesign Screen', () => {
      2. Grouped Rows under Date Headers
      ======================================================================== */
   describe('2. Date Headers and Grouped Row Layout', () => {
-    it('groups rows under date headers showing day total with tabular numbers', () => {
+    it('groups rows under date headers showing clean signed day net figure with 2-decimal paise and tabular numbers', () => {
       renderTransactions();
 
-      // For 2026-11-02: Income 50,000 + Expense 1,200 => Net Day Total = +₹48,800
-      expect(screen.getByText(/Day Total: \+₹48,800/i)).toBeInTheDocument();
+      // For 2026-11-02: Income 50,000 + Expense 1,200 => +₹48,800.00 (no "Day Total:" prefix)
+      const dayTotals = screen.getAllByTestId('tx-day-total');
+      expect(dayTotals[0]).toHaveTextContent(/^\+₹48,800\.00$/);
+      expect(screen.queryByText(/Day Total:/i)).not.toBeInTheDocument();
 
-      // Rows contain category badges
+      // Rows contain category badges for items with distinct descriptions
       const badges = screen.getAllByText('Food & Dining');
       expect(badges.length).toBeGreaterThan(0);
+    });
+
+    it('formats income, expense, and negative net flow amounts with 2-decimal paise precision', () => {
+      renderTransactions({
+        transactions: [
+          {
+            id: 'tx_neg_1',
+            amount: 500,
+            type: 'expense',
+            category: 'Utilities',
+            paymentMethod: 'upi',
+            description: 'Internet bill',
+            date: '2026-11-02',
+            source: 'manual',
+          },
+        ],
+      });
+
+      expect(screen.getAllByText('-₹500.00').length).toBeGreaterThanOrEqual(3);
+      expect(screen.getByTestId('tx-day-total')).toHaveTextContent(/^-₹500\.00$/);
     });
 
     it('formats income amounts green with plus sign and expenses in ink', () => {
       renderTransactions();
 
-      // Income: +₹50,000 has text-income class
-      const incomeAmounts = screen.getAllByText(/\+₹50,000/);
+      // Income: +₹50,000.00 has text-income class
+      const incomeAmounts = screen.getAllByText(/\+₹50,000\.00/);
       expect(incomeAmounts[0]).toHaveClass('text-income');
 
-      // Expense: -₹1,200 has text-ink class
-      const expenseAmounts = screen.getAllByText(/-₹1,200/);
+      // Expense: -₹1,200.00 has text-ink class
+      const expenseAmounts = screen.getAllByText(/-₹1,200\.00/);
       expect(expenseAmounts[0]).toHaveClass('text-ink');
     });
 
-    it('renders row actions with .row-action-btn and mobile 2-line cards', () => {
+    it('never repeats category twice when description is empty and formats UPI and Bank Transfer cleanly', () => {
+      renderTransactions({
+        transactions: [
+          {
+            id: 'tx_no_desc',
+            amount: 1000,
+            type: 'expense',
+            category: 'Groceries',
+            paymentMethod: 'upi',
+            description: '',
+            date: '2026-11-03',
+            source: 'manual',
+          },
+          {
+            id: 'tx_with_desc',
+            amount: 2500,
+            type: 'income',
+            category: 'Freelance',
+            paymentMethod: 'bank_transfer',
+            description: 'Client Invoice #42',
+            date: '2026-11-03',
+            source: 'manual',
+          },
+        ],
+      });
+
+      // Category without description appears ONCE (as title, no duplicate category badge)
+      expect(screen.getAllByText('Groceries')).toHaveLength(1);
+      // Distinct description shows description title + separate category badge
+      expect(screen.getByText('Client Invoice #42')).toBeInTheDocument();
+      expect(screen.getAllByText('Freelance')).toHaveLength(1);
+
+      // Proper payment method casing
+      expect(screen.getByText('UPI')).toBeInTheDocument();
+      expect(screen.getByText('Bank Transfer')).toBeInTheDocument();
+      expect(screen.queryByText('Upi')).not.toBeInTheDocument();
+    });
+
+    it('renders row actions with .row-action-btn and accessible labels', () => {
       renderTransactions();
 
-      // Edit and Delete buttons exist with accessible aria-labels
       const editBtns = screen.getAllByLabelText(/Edit Food & Dining transaction/i);
       expect(editBtns.length).toBeGreaterThan(0);
 
@@ -418,21 +538,21 @@ describe('Phase 5: Transactions Redesign Screen', () => {
      4. Add & Edit Form (Slide-over and Bottom Sheet)
      ======================================================================== */
   describe('4. Add and Edit Form (Slide-over, session memory, Enter, blur validation)', () => {
-    it('clicking "+ New" opens slide-over panel with title "New Transaction"', () => {
-      renderTransactions();
+    it('clicking "Add your first transaction" in empty state opens slide-over panel with title "New Transaction"', () => {
+      renderTransactions({ transactions: [] });
 
-      const newBtn = document.getElementById('txNewBtn');
-      fireEvent.click(newBtn!);
+      const addFirstBtn = screen.getByRole('button', { name: /Add your first transaction/i });
+      fireEvent.click(addFirstBtn);
 
       expect(screen.getByRole('heading', { name: 'New Transaction' })).toBeInTheDocument();
       expect(screen.getByLabelText('Close form')).toBeInTheDocument();
     });
 
     it('allows entering math expressions (e.g. 100 + 200 + 300) in Amount and saves evaluated total', async () => {
-      const { trackerValue } = renderTransactions();
+      const { trackerValue } = renderTransactions({ transactions: [] });
 
-      const newBtn = document.getElementById('txNewBtn');
-      fireEvent.click(newBtn!);
+      const addFirstBtn = screen.getByRole('button', { name: /Add your first transaction/i });
+      fireEvent.click(addFirstBtn);
 
       const dialog = screen.getByRole('dialog');
       const amountInput = within(dialog).getByLabelText(/Amount/i);
@@ -474,10 +594,10 @@ describe('Phase 5: Transactions Redesign Screen', () => {
       sessionStorage.setItem('moneytracker_last_cat_income', 'Freelance');
       sessionStorage.setItem('moneytracker_last_method_income', 'bank_transfer');
 
-      renderTransactions();
+      renderTransactions({ transactions: [] });
 
-      const newBtn = document.getElementById('txNewBtn');
-      fireEvent.click(newBtn!);
+      const addFirstBtn = screen.getByRole('button', { name: /Add your first transaction/i });
+      fireEvent.click(addFirstBtn);
 
       const dialog = screen.getByRole('dialog');
       // Default is expense -> recalls Travel
@@ -491,10 +611,10 @@ describe('Phase 5: Transactions Redesign Screen', () => {
     });
 
     it('closes on Escape key press and backdrop click', async () => {
-      renderTransactions();
+      renderTransactions({ transactions: [] });
 
-      const newBtn = document.getElementById('txNewBtn');
-      fireEvent.click(newBtn!);
+      const addFirstBtn = screen.getByRole('button', { name: /Add your first transaction/i });
+      fireEvent.click(addFirstBtn);
       expect(screen.getByRole('heading', { name: 'New Transaction' })).toBeInTheDocument();
 
       // Press Escape
@@ -727,6 +847,49 @@ describe('Phase 5: Transactions Redesign Screen', () => {
           'Invalid file format. Please upload a .csv file.',
           'error',
         );
+      });
+    });
+  });
+
+  /* ========================================================================
+     10. Break-UI Edge Cases & Dark-Mode Pill Tokens
+     ======================================================================== */
+  describe('10. Break-UI Edge Cases & Dark-Mode Pill Tokens', () => {
+    it('formats 10-digit INR amounts with paise precision and escapes untrusted descriptions safely', () => {
+      const worstTxs: Transaction[] = [
+        {
+          id: 'tx_worst_1',
+          amount: 1234567890.5,
+          type: 'income',
+          category: 'Senior Executive Consulting & Retainer',
+          paymentMethod: 'bank_transfer',
+          description: 'Q4 Settlement — Aleksandra Wiśniewska-Kowalczyk (Northwind Holdings)',
+          date: '2026-11-26',
+          source: 'manual',
+        },
+        {
+          id: 'tx_worst_2',
+          amount: 500,
+          type: 'expense',
+          category: 'Benachrichtigungseinstellungen',
+          paymentMethod: 'upi',
+          description: '<script>alert(1)</script>',
+          date: '2026-11-26',
+          source: 'manual',
+        },
+      ];
+
+      renderTransactions({ transactions: worstTxs });
+
+      expect(screen.getAllByText(/\+₹1,23,45,67,890\.50/).length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText('Bank Transfer')).toBeInTheDocument();
+      expect(screen.getByText('UPI')).toBeInTheDocument();
+      expect(screen.getByText('<script>alert(1)</script>')).toBeInTheDocument();
+      const expectedPalette = getCategoryBadgeColor('Benachrichtigungseinstellungen');
+      const badgeEl = screen.getByText('Benachrichtigungseinstellungen').parentElement;
+      expect(badgeEl).toHaveStyle({
+        backgroundColor: expectedPalette.tokenTint,
+        color: expectedPalette.tokenInk,
       });
     });
   });

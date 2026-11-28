@@ -12,17 +12,17 @@ describe('Robots and Sitemap Discovery (WEB-10)', () => {
     expect(robotsTxt).toContain('Allow: /privacy');
     expect(robotsTxt).toContain('Disallow: /audit');
     expect(robotsTxt).toContain('Disallow: /design');
-    expect(robotsTxt).toContain('Sitemap: https://moneytracker.app/sitemap.xml');
+    expect(robotsTxt).toContain('Sitemap: https://pocketlog.app/sitemap.xml');
   });
 
   it('declares valid sitemap.xml with canonical public routes and priorities', () => {
     expect(sitemapXml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(sitemapXml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-    expect(sitemapXml).toContain('<loc>https://moneytracker.app/</loc>');
-    expect(sitemapXml).toContain('<loc>https://moneytracker.app/landing</loc>');
-    expect(sitemapXml).toContain('<loc>https://moneytracker.app/about</loc>');
-    expect(sitemapXml).toContain('<loc>https://moneytracker.app/accessibility</loc>');
-    expect(sitemapXml).toContain('<loc>https://moneytracker.app/terms</loc>');
-    expect(sitemapXml).toContain('<loc>https://moneytracker.app/privacy</loc>');
+    expect(sitemapXml).toContain('<loc>https://pocketlog.app/</loc>');
+    expect(sitemapXml).toContain('<loc>https://pocketlog.app/landing</loc>');
+    expect(sitemapXml).toContain('<loc>https://pocketlog.app/about</loc>');
+    expect(sitemapXml).toContain('<loc>https://pocketlog.app/accessibility</loc>');
+    expect(sitemapXml).toContain('<loc>https://pocketlog.app/terms</loc>');
+    expect(sitemapXml).toContain('<loc>https://pocketlog.app/privacy</loc>');
   });
 });

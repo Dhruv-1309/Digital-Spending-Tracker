@@ -1,6 +1,6 @@
-Contact: mailto:security@moneytracker.app
+Contact: mailto:security@pocketlog.app
 Expires: 2027-12-31T23:59:59.000Z
 Preferred-Languages: en
-Canonical: https://moneytracker.app/.well-known/security.txt
-Policy: https://moneytracker.app/terms
-Acknowledgments: https://moneytracker.app/about
+Canonical: https://pocketlog.app/.well-known/security.txt
+Policy: https://pocketlog.app/terms
+Acknowledgments: https://pocketlog.app/about

@@ -20,7 +20,7 @@ describe('Frontend Logger & Navigation Utilities (QA-9)', () => {
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(
-      '[MoneyTracker WARN] Storage operation failed',
+      '[PocketLog WARN] Storage operation failed',
       expect.objectContaining({
         error: dummyErr,
         action: 'savePreference',
@@ -37,7 +37,7 @@ describe('Frontend Logger & Navigation Utilities (QA-9)', () => {
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(errorSpy).toHaveBeenCalledWith(
-      '[MoneyTracker ERROR] Critical sync failure',
+      '[PocketLog ERROR] Critical sync failure',
       expect.objectContaining({
         error: dummyErr,
         action: 'drainQueue',
@@ -74,7 +74,7 @@ describe('Frontend Logger & Navigation Utilities (QA-9)', () => {
 
     expect(() => navigateTo('/terms')).not.toThrow();
     expect(warnSpy).toHaveBeenCalledWith(
-      '[MoneyTracker WARN] Failed to update browser history in pushState',
+      '[PocketLog WARN] Failed to update browser history in pushState',
       expect.objectContaining({ path: '/terms' }),
     );
   });

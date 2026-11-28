@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
-  title: MoneyTracker API
+  title: PocketLog API
   description: Owned full-stack personal finance REST API with integer paise precision, statistical anomaly detection, and offline synchronization.
   version: 3.0.0
 servers:
   - url: http://localhost:3000
     description: Local Development Server
-  - url: https://api.moneytracker.app
+  - url: https://api.pocketlog.app
     description: Production Server
 
 paths:

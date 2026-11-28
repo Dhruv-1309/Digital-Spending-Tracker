@@ -27,6 +27,75 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Browser surfaces themed from design palette */
+  ::selection {
+    background-color: var(--accent-tint);
+    color: var(--ink);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--accent);
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+}
+
+/* Auth page semantic OKLCH scope: keeps focus rings, selection, and carets
+   cohesive with the forest-charcoal + warm parchment login palette */
+#authModal {
+  --accent: var(--auth-accent);
+  --accent-tint: var(--auth-accent-tint);
+}
+
+/* App Shell deep forest-charcoal sidebar & drawer scope */
+.sidebar-forest {
+  --accent: var(--auth-brand-icon);
+  --accent-tint: var(--auth-brand-card-bg);
+  --accent-ink: var(--auth-brand-bg);
+}
+
+.auth-btn-primary {
+  background-color: var(--auth-accent);
+  color: var(--auth-accent-ink);
+  border-color: transparent;
+}
+
+@media (hover: hover) {
+  .auth-btn-primary:hover {
+    background-color: var(--auth-accent-hover);
+  }
+}
+
+/* Drawer & Modal restrained entry transitions (emil-design-eng) */
+@keyframes fadeInBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideInDrawer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes scaleInModal {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-fadeIn {
+  animation: fadeInBackdrop 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.animate-drawerIn {
+  animation: slideInDrawer 240ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.animate-scaleIn {
+  animation: scaleInModal 220ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 
 /* Prefers-reduced-motion rules (SPEC Section 4 rule 9) */
@@ -51,6 +120,47 @@
   }
   .animation-delay-6000 {
     animation-delay: 6s;
+  }
+
+  /* Subtle themed thin scrollbar for scrollable dropdown menus and modals */
+  .dropdown-scroll,
+  .modal-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  [data-theme="dark"] .modal-scroll,
+  :root.dark .modal-scroll {
+    color-scheme: dark;
+  }
+
+  .dropdown-scroll::-webkit-scrollbar,
+  .modal-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .dropdown-scroll::-webkit-scrollbar-track,
+  .modal-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .dropdown-scroll::-webkit-scrollbar-thumb,
+  .modal-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--line-strong);
+    border-radius: 999px;
+  }
+
+  .dropdown-scroll::-webkit-scrollbar-thumb:hover,
+  .modal-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ink-3);
+  }
+
+  .dropdown-scroll::-webkit-scrollbar-button,
+  .modal-scroll::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
   }
 }
 
@@ -143,21 +253,35 @@
   }
 }
 
-/* Row hover actions (SPEC Section 4 & 5):
-   fade in on hover with @media (hover: hover), always visible on touch */
-@media (hover: hover) {
+/* Row hover actions (SPEC Section 4 & 5, emil-design-eng):
+   collapsed when idle on desktop so amounts align flush with Day Total;
+   smoothly expands on hover/focus, always visible on mobile (< 640px) and touch devices */
+@media (hover: hover) and (pointer: fine) and (min-width: 640px) {
   .row-action-btn {
+    width: 0;
+    margin-left: 0;
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-standard);
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      width 160ms var(--ease-out),
+      margin-left 160ms var(--ease-out),
+      opacity 140ms var(--ease-out);
   }
   .group:hover .row-action-btn,
   .group:focus-within .row-action-btn {
+    width: 68px;
+    margin-left: 10px;
     opacity: 1;
+    pointer-events: auto;
   }
 }
-@media (hover: none) {
+@media (hover: none), (max-width: 639px) {
   .row-action-btn {
+    width: auto;
+    margin-left: 0;
     opacity: 1;
+    pointer-events: auto;
   }
 }
 

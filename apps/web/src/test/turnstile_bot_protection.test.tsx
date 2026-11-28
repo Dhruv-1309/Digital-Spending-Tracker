@@ -63,43 +63,45 @@ describe('Cloudflare Turnstile Bot Protection on Signup Form (SEC-19)', () => {
     );
   };
 
-  it('does not render Turnstile widget in sign in mode', () => {
+  it('does not render Turnstile widget before password step opens', () => {
     const auth = createMockAuthContext();
     renderModal(auth);
 
     expect(screen.queryByTestId('turnstile-widget')).not.toBeInTheDocument();
   });
 
-  it('renders Turnstile widget in sign up mode when siteKey is configured', async () => {
+  it('renders Turnstile widget when password step opens and siteKey is configured', async () => {
     const auth = createMockAuthContext();
     renderModal(auth);
 
-    // Switch to sign up mode
-    const signUpTab = screen.getByRole('radio', { name: /Sign Up/i });
-    fireEvent.click(signUpTab);
+    fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+      target: { value: 'newuser@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
-    // Turnstile widget container is rendered in signup mode
     const widget = screen.getByTestId('turnstile-widget');
     expect(widget).toBeInTheDocument();
   });
 
-  it('blocks submission and shows error if Turnstile challenge is not completed', async () => {
-    const auth = createMockAuthContext();
+  it('blocks new-account creation and shows error if Turnstile challenge is not completed', async () => {
+    const auth = createMockAuthContext({
+      signInWithEmail: vi
+        .fn()
+        .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+    });
     renderModal(auth);
 
-    // Switch to sign up
-    fireEvent.click(screen.getByRole('radio', { name: /Sign Up/i }));
-
-    // Fill form
     fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
       target: { value: 'newuser@example.com' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
     fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
       target: { value: 'SecurePass123!' },
     });
 
     // Attempt submit without completing challenge
-    const form = screen.getByRole('button', { name: /Create Account/i }).closest('form')!;
+    const form = screen.getByRole('button', { name: /^Continue$/i }).closest('form')!;
     fireEvent.submit(form);
 
     await waitFor(() => {
@@ -112,7 +114,11 @@ describe('Cloudflare Turnstile Bot Protection on Signup Form (SEC-19)', () => {
   });
 
   it('passes turnstileToken to signUpWithEmail when challenge succeeds', async () => {
-    const auth = createMockAuthContext();
+    const auth = createMockAuthContext({
+      signInWithEmail: vi
+        .fn()
+        .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+    });
 
     let capturedCallback: ((token: string) => void) | undefined;
     window.turnstile = {
@@ -126,13 +132,11 @@ describe('Cloudflare Turnstile Bot Protection on Signup Form (SEC-19)', () => {
 
     renderModal(auth);
 
-    // Switch to sign up
-    fireEvent.click(screen.getByRole('radio', { name: /Sign Up/i }));
-
-    // Fill form
     fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
       target: { value: 'validhuman@example.com' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
     fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
       target: { value: 'StrongPass123!' },
     });
@@ -146,7 +150,7 @@ describe('Cloudflare Turnstile Bot Protection on Signup Form (SEC-19)', () => {
     });
 
     // Submit form after token is set
-    const form = screen.getByRole('button', { name: /Create Account/i }).closest('form')!;
+    const form = screen.getByRole('button', { name: /^Continue$/i }).closest('form')!;
     fireEvent.submit(form);
 
     await waitFor(() => {
@@ -158,7 +162,7 @@ describe('Cloudflare Turnstile Bot Protection on Signup Form (SEC-19)', () => {
     });
   });
 
-  it('resets token and removes widget when switching back to sign in mode', async () => {
+  it('allows existing user signInWithEmail without completing Turnstile challenge and resets on Escape', async () => {
     const auth = createMockAuthContext();
     const removeSpy = vi.fn();
 
@@ -170,13 +174,26 @@ describe('Cloudflare Turnstile Bot Protection on Signup Form (SEC-19)', () => {
 
     renderModal(auth);
 
-    // Switch to Sign Up
-    fireEvent.click(screen.getByRole('radio', { name: /Sign Up/i }));
+    fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+      target: { value: 'existing@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
     expect(screen.getByTestId('turnstile-widget')).toBeInTheDocument();
 
-    // Switch back to Sign In
-    fireEvent.click(screen.getByRole('radio', { name: /Sign In/i }));
-    expect(screen.queryByTestId('turnstile-widget')).not.toBeInTheDocument();
-    expect(removeSpy).toHaveBeenCalledWith('widget_to_remove');
+    fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
+      target: { value: 'ExistingPass123!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+    await waitFor(() => {
+      expect(auth.signInWithEmail).toHaveBeenCalledWith('existing@example.com', 'ExistingPass123!');
+    });
+
+    // Escape closes password step and removes Turnstile widget cleanly
+    fireEvent.keyDown(document.getElementById('authModal')!, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('turnstile-widget')).not.toBeInTheDocument();
+      expect(removeSpy).toHaveBeenCalledWith('widget_to_remove');
+    });
   });
 });

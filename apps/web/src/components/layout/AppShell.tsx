@@ -8,14 +8,13 @@ import { logger } from '../../lib/logger';
 import { navigateTo } from '../../lib/routes';
 import { Button } from '../ui/Button';
 import { NavigationTabs } from './NavigationTabs';
+import { BrandLogo } from '../common/BrandLogo';
 import { FeedbackModal } from '../common/FeedbackModal';
 import { ShortcutsModal } from './ShortcutsModal';
-import { ChangelogDrawer } from '../help/ChangelogDrawer';
 import { useTheme } from '../../hooks/useTheme';
 import { MAIN_NAV_ITEMS } from './navItems';
 import { prefetchTab } from '../../lib/prefetch';
 import {
-  WalletIcon,
   PlusIcon,
   WifiOffIcon,
   LogOutIcon,
@@ -26,7 +25,6 @@ import {
   SettingsIcon,
   AlertCircleIcon,
   SparklesIcon,
-  HelpCircleIcon,
   SunIcon,
   MoonIcon,
 } from '../icons';
@@ -72,23 +70,22 @@ function getPageTitle(tab: NavTab): string {
  */
 export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: AppShellProps) {
   const { user, signOut, resendVerificationEmail, reloadUser, isDemoMode } = useAuth();
-  const { currentTab, setCurrentTab, isOnline } = useTracker();
+  const { currentTab, setCurrentTab, isOnline, transactions, isLoading, loadError } = useTracker();
   const { showToast } = useToast();
+
+  const isDashboardEmpty =
+    currentTab === 'dashboard' &&
+    !isLoading &&
+    !loadError &&
+    (transactions?.length ?? 0) === 0;
+
+  const useSecondaryTopbarAdd = isDashboardEmpty || currentTab === 'autopay';
 
   const [isResending, setIsResending] = useState(false);
   const [isCheckingVerification, setIsCheckingVerification] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const { resolvedTheme, toggleTheme } = useTheme();
-  const [hasUnreadChangelog, setHasUnreadChangelog] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return localStorage.getItem('mt_last_seen_changelog') !== '3.0.0';
-    } catch {
-      return false;
-    }
-  });
 
   const handleResendVerification = async () => {
     try {
@@ -148,8 +145,52 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
     return false;
   });
 
-  // Mobile drawer state (< 1025px)
+  // Mobile drawer state (< 1025px) & focus management refs
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
+  const mobileDrawerCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const wasMobileDrawerOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (isMobileDrawerOpen) {
+      wasMobileDrawerOpenRef.current = true;
+      const frame = requestAnimationFrame(() => {
+        mobileDrawerCloseBtnRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    if (wasMobileDrawerOpenRef.current) {
+      wasMobileDrawerOpenRef.current = false;
+      mobileMenuBtnRef.current?.focus();
+    }
+  }, [isMobileDrawerOpen]);
+
+  useEffect(() => {
+    if (!isMobileDrawerOpen) return;
+
+    const handleDrawerTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !mobileDrawerRef.current) return;
+      const focusable = mobileDrawerRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleDrawerTab);
+    return () => window.removeEventListener('keydown', handleDrawerTab);
+  }, [isMobileDrawerOpen]);
 
   const toggleSidebar = useCallback(() => {
     setIsSidebarCollapsed((prev) => {
@@ -252,8 +293,8 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
         return;
       }
 
-      // Add transaction shortcut: 'N'
-      if (e.key !== 'n' && e.key !== 'N') return;
+      // Add transaction shortcut: 'N' or '+'
+      if (e.key !== 'n' && e.key !== 'N' && e.key !== '+') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const activeEl = document.activeElement as HTMLElement | null;
@@ -283,8 +324,15 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
   }, [setCurrentTab, toggleSidebar, isMobileDrawerOpen]);
 
   const userInitial = useMemo(() => {
-    const name = user?.displayName || user?.email || 'U';
-    return name.trim().charAt(0).toUpperCase();
+    const raw = (user?.displayName || user?.email || 'U').trim();
+    if (!raw) return 'U';
+    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+      const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      const first = seg.segment(raw)[Symbol.iterator]().next().value?.segment;
+      if (first) return first.toLocaleUpperCase();
+    }
+    const chars = Array.from(raw);
+    return (chars[0] || 'U').toLocaleUpperCase();
   }, [user]);
 
   const displayName = useMemo(() => {
@@ -299,7 +347,7 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
 
   useEffect(() => {
     // Dynamic document.title (UX-13)
-    document.title = `${pageTitle} — MoneyTracker`;
+    document.title = `${pageTitle} — PocketLog`;
 
     // Accessible route-change focus management (UX-13):
     // Focus the primary page heading on tab navigation so screen readers announce it
@@ -320,24 +368,24 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
   );
 
   return (
-    <div className="min-h-screen bg-bg text-ink flex flex-col font-sans selection:bg-accent-tint selection:text-accent">
+    <div className="min-h-screen bg-bg text-ink flex flex-col font-sans selection:bg-accent-tint selection:text-ink">
       {/* ====================================================================
-          Desktop Left Rail (1025px and wider) — Gemini Web Browser Style
-          - Expanded: 256px wide, with brand, + New Transaction pill, pill navigation items, and profile footer
-          - Collapsed: 68px slim icon rail with tooltips, centered hamburger, + circular button, and icon-only navigation
+          Desktop Left Rail (1025px and wider) — Deep Forest-Charcoal Ledger Shell
+          - Expanded: 256px wide with forest-charcoal surface, clean off-white nav links,
+            refined active state, and profile/sign-out footer
+          - Collapsed: 68px slim icon rail with keyboard & hover tooltips
           ==================================================================== */}
       <aside
         aria-label="Desktop Sidebar"
         style={{ top: 'var(--shell-top-offset, 0px)' }}
-        className={`hidden min-[1025px]:flex fixed inset-y-0 left-0 z-30 flex-col justify-between border-r border-line bg-surface transition-[width,padding] duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
+        className={`sidebar-forest hidden min-[1025px]:flex fixed inset-y-0 left-0 z-30 flex-col justify-between border-r border-[var(--auth-brand-border)] bg-[var(--auth-brand-bg)] text-[var(--auth-brand-ink)] transition-[width,padding] duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
           isSidebarCollapsed ? 'w-[68px] p-2 items-center' : 'w-[256px] p-3.5'
         }`}
       >
-        <div className="flex flex-col gap-2 w-full">
-          {/* Top Header: Gemini-Style Logo & Sidebar Toggle (Images 1, 2, 3) */}
+        <div className="flex flex-col gap-3 w-full">
+          {/* Top Brand Lockup & Sidebar Toggle */}
           {isSidebarCollapsed ? (
-            /* Collapsed Rail Top: Expense Tracker Logo morphs to Open Sidebar button on hover (Images 1 & 2) */
-            <div className="flex flex-col items-center pt-0.5 pb-1 w-full">
+            <div className="flex flex-col items-center pt-0.5 pb-2 border-b border-[var(--auth-brand-border)]/70 w-full">
               <div className="relative group flex items-center justify-center">
                 <button
                   type="button"
@@ -345,70 +393,58 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                   onClick={toggleSidebar}
                   aria-label="Open sidebar"
                   title="Open sidebar (Ctrl+B)"
-                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink hover:bg-surface-2 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-btn text-[var(--auth-brand-ink)] hover:bg-[var(--auth-brand-card-bg)] transition-[background-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  {/* Default State: Expense Tracker Brand Logo (Image 1) */}
-                  <span className="flex items-center justify-center transition-all duration-150 group-hover:opacity-0 group-hover:scale-75">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-tint text-accent shadow-xs">
-                      <WalletIcon size={18} />
-                    </div>
+                  <span className="flex items-center justify-center transition-[opacity,transform] duration-150 group-hover:opacity-0 group-hover:scale-75 group-focus-within:opacity-0 group-focus-within:scale-75">
+                    <BrandLogo variant="icon" surface="dark" size="md" alt="" className="shadow-1" />
                   </span>
 
-                  {/* Hover State: Open Sidebar Toggle Icon (Image 2) */}
-                  <span className="absolute inset-0 flex items-center justify-center transition-all duration-150 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 text-ink">
-                    <PanelLeftOpenIcon size={20} />
+                  <span className="absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-150 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 group-focus-within:opacity-100 group-focus-within:scale-100 text-[var(--auth-brand-ink)]">
+                    <PanelLeftOpenIcon size={18} aria-hidden="true" />
                   </span>
                 </button>
 
-                {/* Floating Tooltip Pill: "Open sidebar" (Image 2) */}
-                <span className="absolute left-full ml-3 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-xl shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-150 z-50">
+                <span className="absolute left-full ml-3 px-2.5 py-1.5 text-xs font-medium text-[var(--auth-brand-ink)] bg-[var(--auth-brand-card-bg)] border border-[var(--auth-brand-border)] rounded-btn shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 z-50">
                   Open sidebar
                 </span>
               </div>
             </div>
           ) : (
-            /* Expanded Rail Top: Brand Logo morphs to Collapse Sidebar button on hover (Image 2) */
-            <div className="flex items-center gap-2.5 px-1 pt-0.5 pb-1">
-              <div className="relative group flex items-center justify-center">
+            <div className="flex items-center justify-between gap-2 px-1 pt-0.5 pb-3 border-b border-[var(--auth-brand-border)]/70">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <BrandLogo variant="icon" surface="dark" size="md" alt="" className="shadow-1" />
+                <div className="min-w-0">
+                  <span className="font-display text-sm font-semibold tracking-tight text-[var(--auth-brand-ink)] block leading-tight truncate">
+                    PocketLog
+                  </span>
+                  <span className="text-[11px] text-[var(--auth-brand-ink-muted)] block leading-tight truncate">
+                    Track daily. Spend clearly.
+                  </span>
+                </div>
+              </div>
+
+              <div className="relative group shrink-0">
                 <button
                   type="button"
                   data-testid="sidebar-collapse-btn"
                   onClick={toggleSidebar}
                   aria-label="Collapse sidebar"
                   title="Collapse sidebar (Ctrl+B)"
-                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink hover:bg-surface-2 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="flex h-9 w-9 items-center justify-center rounded-btn text-[var(--auth-brand-ink-muted)] hover:text-[var(--auth-brand-ink)] hover:bg-[var(--auth-brand-card-bg)] transition-[color,background-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  {/* Default State: Expense Tracker Brand Logo */}
-                  <span className="flex items-center justify-center transition-all duration-150 group-hover:opacity-0 group-hover:scale-75">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-tint text-accent shadow-xs">
-                      <WalletIcon size={18} />
-                    </div>
-                  </span>
-
-                  {/* Hover State: Collapse Sidebar Toggle Icon (Image 2) */}
-                  <span className="absolute inset-0 flex items-center justify-center transition-all duration-150 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 text-ink">
-                    <PanelLeftIcon size={18} />
-                  </span>
+                  <PanelLeftIcon size={18} aria-hidden="true" />
                 </button>
 
-                {/* Floating Tooltip Pill: "Collapse sidebar" */}
-                <span className="absolute left-full ml-3 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-xl shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-150 z-50">
+                <span className="absolute left-full ml-3 px-2.5 py-1.5 text-xs font-medium text-[var(--auth-brand-ink)] bg-[var(--auth-brand-card-bg)] border border-[var(--auth-brand-border)] rounded-btn shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 z-50">
                   Collapse sidebar
                 </span>
-              </div>
-
-              <div className="min-w-0">
-                <span className="font-display text-sm font-semibold tracking-tight text-ink block leading-tight truncate">
-                  MoneyTracker
-                </span>
-                <span className="text-[10px] text-ink-3 block whitespace-nowrap">Personal Finance</span>
               </div>
             </div>
           )}
 
           {/* Navigation Items (Dashboard, Transactions, Autopay, Analytics) */}
           {isSidebarCollapsed ? (
-            <nav aria-label="Desktop Navigation" className="flex flex-col gap-1.5 items-center w-full mt-2">
+            <nav aria-label="Desktop Navigation" className="flex flex-col gap-1.5 items-center w-full mt-1">
               {MAIN_NAV_ITEMS.map((item) => {
                 const isActive = currentTab === item.id;
                 const IconComponent = item.icon;
@@ -423,10 +459,10 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                       onMouseEnter={() => prefetchTab(item.id)}
                       onFocus={() => prefetchTab(item.id)}
                       aria-label={item.label}
-                      className={`flex h-10 w-10 items-center justify-center rounded-full transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      className={`flex h-10 w-10 items-center justify-center rounded-btn transition-[background-color,color,border-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         isActive
-                          ? 'bg-accent-tint text-accent shadow-xs font-semibold'
-                          : 'text-ink-3 hover:bg-surface-2 hover:text-ink'
+                          ? 'bg-accent-tint text-[var(--auth-brand-icon)] border border-[var(--auth-brand-border)] shadow-1 font-semibold'
+                          : 'text-[var(--auth-brand-ink-muted)] border border-transparent hover:bg-[var(--auth-brand-card-bg)]/60 hover:text-[var(--auth-brand-ink)]'
                       }`}
                     >
                       {isActive && (
@@ -437,12 +473,15 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                         />
                       )}
                       <IconComponent
-                        size={20}
-                        className={isActive ? 'text-accent' : 'text-ink-3 group-hover:text-ink'}
+                        size={19}
+                        className={
+                          isActive
+                            ? 'text-[var(--auth-brand-icon)]'
+                            : 'text-[var(--auth-brand-ink-muted)] group-hover:text-[var(--auth-brand-ink)]'
+                        }
                       />
                     </button>
-                    {/* Floating Tooltip */}
-                    <span className="absolute left-full ml-3 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 rounded-md shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+                    <span className="absolute left-full ml-3 px-2.5 py-1.5 text-xs font-medium text-[var(--auth-brand-ink)] bg-[var(--auth-brand-card-bg)] border border-[var(--auth-brand-border)] rounded-btn shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 z-50">
                       {item.label}
                     </span>
                   </div>
@@ -450,7 +489,7 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
               })}
             </nav>
           ) : (
-            <nav aria-label="Desktop Navigation" className="flex flex-col gap-1 w-full mt-1">
+            <nav aria-label="Desktop Navigation" className="flex flex-col gap-1 w-full">
               {MAIN_NAV_ITEMS.map((item) => {
                 const isActive = currentTab === item.id;
                 const IconComponent = item.icon;
@@ -464,26 +503,25 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                     onClick={() => setCurrentTab(item.id)}
                     onMouseEnter={() => prefetchTab(item.id)}
                     onFocus={() => prefetchTab(item.id)}
-                    className={`group relative flex h-10 w-full items-center gap-3.5 rounded-full px-3.5 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    className={`group relative flex h-10 w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-[background-color,color,border-color,transform] duration-fast active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       isActive
-                        ? 'bg-accent-tint text-accent font-semibold'
-                        : 'text-ink-2 hover:bg-surface-2 hover:text-ink'
+                        ? 'bg-accent-tint text-[var(--auth-brand-ink)] border border-[var(--auth-brand-border)] shadow-1 font-semibold'
+                        : 'text-[var(--auth-brand-ink-muted)] border border-transparent hover:bg-[var(--auth-brand-card-bg)]/60 hover:text-[var(--auth-brand-ink)]'
                     }`}
                   >
-                    {/* Active Accent Bar */}
                     {isActive && (
                       <span
                         aria-hidden="true"
                         data-testid="active-accent-bar"
-                        className="absolute left-1 top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent"
+                        className="absolute left-1 top-2 bottom-2 w-[3px] rounded-full bg-accent"
                       />
                     )}
                     <IconComponent
-                      size={20}
+                      size={18}
                       className={
                         isActive
-                          ? 'text-accent shrink-0'
-                          : 'text-ink-3 group-hover:text-ink shrink-0 transition-colors duration-fast'
+                          ? 'text-[var(--auth-brand-icon)] shrink-0'
+                          : 'text-[var(--auth-brand-ink-muted)] group-hover:text-[var(--auth-brand-ink)] shrink-0 transition-colors duration-fast'
                       }
                     />
                     <span className="truncate">{item.label}</span>
@@ -494,36 +532,24 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
           )}
         </div>
 
-        {/* Profile & Footer Area at Bottom */}
+        {/* Clean User Profile & Sign-Out Footer */}
         {isSidebarCollapsed ? (
-          <div className="border-t border-line pt-3 mt-auto flex flex-col gap-2 items-center w-full">
+          <div className="border-t border-[var(--auth-brand-border)] pt-3 mt-auto flex flex-col gap-2 items-center w-full">
             <div className="relative group flex justify-center">
               <button
                 id="profileBtn"
                 type="button"
                 onClick={onOpenProfile}
                 aria-label="Open profile settings"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-tint font-display text-sm font-semibold text-accent hover:ring-2 hover:ring-accent transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--auth-brand-mark-bg)] border border-[var(--auth-brand-border)] font-display text-sm font-semibold text-[var(--auth-brand-ink)] hover:border-[var(--auth-brand-icon)] transition-[border-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {userInitial}
               </button>
-              <span className="absolute left-full ml-3 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 rounded-md shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                Profile ({displayName})
-              </span>
-            </div>
-
-            <div className="relative group flex justify-center">
-              <button
-                id="shortcutsBtn"
-                type="button"
-                onClick={() => setIsShortcutsOpen(true)}
-                aria-label="Keyboard shortcuts"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              <span
+                role="tooltip"
+                className="absolute left-full ml-3 px-2.5 py-1.5 text-xs font-medium text-[var(--auth-brand-ink)] bg-[var(--auth-brand-card-bg)] border border-[var(--auth-brand-border)] rounded-btn shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 z-50"
               >
-                <HelpCircleIcon size={18} />
-              </button>
-              <span className="absolute left-full ml-3 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 rounded-md shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
-                Shortcuts (?)
+                Settings
               </span>
             </div>
 
@@ -533,36 +559,39 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                 type="button"
                 onClick={() => signOut()}
                 aria-label="Sign out"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-ink-3 hover:text-danger hover:bg-danger-tint transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-10 w-10 items-center justify-center rounded-btn text-[var(--auth-brand-ink-muted)] hover:text-[#FCA5A5] hover:bg-[#3B1B19] transition-[color,background-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <LogOutIcon size={18} />
+                <LogOutIcon size={18} aria-hidden="true" />
               </button>
-              <span className="absolute left-full ml-3 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 rounded-md shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50">
+              <span
+                role="tooltip"
+                className="absolute left-full ml-3 px-2.5 py-1.5 text-xs font-medium text-[var(--auth-brand-ink)] bg-[var(--auth-brand-card-bg)] border border-[var(--auth-brand-border)] rounded-btn shadow-2 whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 z-50"
+              >
                 Sign out
               </span>
             </div>
           </div>
         ) : (
-          <div className="border-t border-line pt-3 mt-auto flex flex-col gap-1.5 w-full">
+          <div className="border-t border-[var(--auth-brand-border)] pt-3 mt-auto flex flex-col gap-1.5 w-full">
             <button
               id="profileBtn"
               type="button"
               onClick={onOpenProfile}
               aria-label="Open profile settings"
-              className="group flex w-full items-center gap-3 rounded-full p-1.5 hover:bg-surface-2 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-left"
+              className="group flex w-full items-center gap-3 rounded-btn p-2 hover:bg-[var(--auth-brand-card-bg)]/80 transition-[background-color,transform] duration-fast active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-left"
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-tint font-display text-sm font-semibold text-accent">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--auth-brand-mark-bg)] border border-[var(--auth-brand-border)] font-display text-sm font-semibold text-[var(--auth-brand-ink)]">
                 {userInitial}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="truncate text-sm font-medium text-ink group-hover:text-accent transition-colors duration-fast">
+                <p className="truncate text-sm font-medium text-[var(--auth-brand-ink)] leading-snug">
                   {displayName}
                 </p>
-                <p id="userEmail" className="truncate text-xs text-ink-3">
+                <p id="userEmail" className="truncate text-xs text-[var(--auth-brand-ink-muted)] leading-snug">
                   {user?.email || ''}
                 </p>
               </div>
-              <SettingsIcon size={18} className="text-ink-3 group-hover:text-ink shrink-0 mr-1" />
+              <SettingsIcon size={16} className="text-[var(--auth-brand-ink-muted)] group-hover:text-[var(--auth-brand-ink)] shrink-0 transition-colors duration-fast" aria-hidden="true" />
             </button>
 
             <button
@@ -570,96 +599,50 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
               type="button"
               onClick={() => signOut()}
               aria-label="Sign out"
-              className="flex w-full items-center gap-3 rounded-full px-3 py-2 text-xs font-medium text-ink-3 hover:text-danger hover:bg-danger-tint transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex min-h-[40px] w-full items-center gap-3 rounded-btn px-3 py-2 text-xs font-medium text-[var(--auth-brand-ink-muted)] hover:text-[#FCA5A5] hover:bg-[#3B1B19] transition-[color,background-color,transform] duration-fast active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <LogOutIcon size={16} className="shrink-0" />
+              <LogOutIcon size={16} className="shrink-0" aria-hidden="true" />
               <span>Sign out</span>
             </button>
-
-            {/* Legal & Feedback Links at Bottom of Left Rail */}
-            <div className="flex items-center justify-center gap-2 pt-2 px-1 text-[11px] text-ink-3 border-t border-line/60">
-              <a
-                href="/terms"
-                onClick={handleNavigateLegal('/terms')}
-                className="hover:text-ink hover:underline transition-colors"
-              >
-                Terms
-              </a>
-              <span>•</span>
-              <a
-                href="/privacy"
-                onClick={handleNavigateLegal('/privacy')}
-                className="hover:text-ink hover:underline transition-colors"
-              >
-                Privacy
-              </a>
-              <span>•</span>
-              <a
-                href="/help"
-                onClick={handleNavigateLegal('/help')}
-                className="hover:text-ink hover:underline transition-colors"
-              >
-                Help
-              </a>
-              <span>•</span>
-              <button
-                id="feedbackBtn"
-                type="button"
-                onClick={() => setIsFeedbackOpen(true)}
-                className="hover:text-ink hover:underline transition-colors"
-              >
-                Feedback
-              </button>
-              <span>•</span>
-              <button
-                id="shortcutsBtn"
-                type="button"
-                onClick={() => setIsShortcutsOpen(true)}
-                className="hover:text-ink hover:underline transition-colors"
-              >
-                Shortcuts
-              </button>
-            </div>
           </div>
         )}
       </aside>
 
       {/* ====================================================================
-          Top Bar (Title, Offline chip, Add transaction button, Mobile Profile)
+          Top Bar (Title, Offline chip, Sparkles, Theme Toggle, Add transaction)
           ==================================================================== */}
       <header
         aria-label="App Header"
         style={{ top: 'var(--shell-top-offset, 0px)' }}
-        className={`fixed top-0 right-0 left-0 h-16 z-20 bg-surface/95 backdrop-blur-sm border-b border-line flex items-center justify-between px-4 sm:px-6 lg:px-8 transition-[left] duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
+        className={`fixed top-0 right-0 left-0 h-16 z-20 bg-surface/95 backdrop-blur-sm border-b border-line flex items-center justify-between px-3 sm:px-6 lg:px-8 transition-[left] duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
           isSidebarCollapsed ? 'min-[1025px]:left-[68px]' : 'min-[1025px]:left-[256px]'
         }`}
       >
         {/* Left: Mobile Hamburger (< 1025px) and Page Title */}
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          {/* Mobile Hamburger Button (< 1025px) */}
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
+            ref={mobileMenuBtnRef}
             type="button"
             aria-label="Open navigation menu"
+            aria-expanded={isMobileDrawerOpen}
             onClick={() => setIsMobileDrawerOpen(true)}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors min-[1025px]:hidden shrink-0"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-btn text-ink-2 hover:text-ink hover:bg-surface-2 transition-[color,background-color,transform] duration-fast active:scale-[0.97] min-[1025px]:hidden shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <MenuIcon size={20} />
+            <MenuIcon size={20} aria-hidden="true" />
           </button>
 
-          {/* Page Title & Accessible Primary Heading (UX-13) */}
           <h1
             id="pageHeading"
             ref={pageHeadingRef}
             tabIndex={-1}
-            className="font-display text-xl sm:text-2xl font-semibold text-ink tracking-tight truncate focus:outline-none"
+            className="font-display text-lg sm:text-2xl font-semibold text-ink tracking-tight truncate focus:outline-none"
           >
             {pageTitle}
           </h1>
         </div>
 
-        {/* Right: Offline Chip, Add Transaction, Mobile Profile */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          {/* Offline chip */}
+        {/* Right: Offline Chip, Dark-Mode Toggle, Add Transaction, Mobile Profile */}
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           {!isOnline && (
             <div
               id="offlineChip"
@@ -667,31 +650,12 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
               data-testid="sync-status-indicator"
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-chip text-xs font-medium bg-warning-tint text-warning border border-warning/30"
             >
-              <WifiOffIcon size={14} className="shrink-0" />
+              <WifiOffIcon size={14} className="shrink-0" aria-hidden="true" />
               <span>Offline</span>
             </div>
           )}
 
-          {/* What's New Release Updates Button (WEB-17) */}
-          <button
-            id="whatsNewBtn"
-            data-testid="whats-new-btn"
-            type="button"
-            onClick={() => {
-              setIsChangelogOpen(true);
-              setHasUnreadChangelog(false);
-            }}
-            aria-label="What's New release updates"
-            title="What's New (Release updates)"
-            className="relative flex h-9 w-9 items-center justify-center rounded-full text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
-          >
-            <SparklesIcon size={18} />
-            {hasUnreadChangelog && (
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
-            )}
-          </button>
-
-          {/* Dark / Light Theme Toggle (UX-23) */}
+          {/* Dark / Light Theme Toggle */}
           <button
             id="themeToggleBtn"
             data-testid="theme-toggle-btn"
@@ -699,34 +663,46 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
             onClick={toggleTheme}
             aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
             title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-btn text-ink-2 hover:text-ink hover:bg-surface-2 transition-[color,background-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
           >
-            {resolvedTheme === 'dark' ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+            {resolvedTheme === 'dark' ? (
+              <SunIcon size={18} className="text-warning" aria-hidden="true" />
+            ) : (
+              <MoonIcon size={18} aria-hidden="true" />
+            )}
           </button>
 
-          {/* Add Transaction Button */}
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => setCurrentTab('add-transaction')}
-            className="flex items-center gap-2"
-            aria-label="Add transaction (Press N)"
-          >
-            <PlusIcon size={18} />
-            <span className="hidden sm:inline">Add transaction</span>
-            <span className="sm:hidden">Add</span>
-            <kbd className="hidden lg:inline-block ml-1 px-1.5 py-0.5 text-[10px] font-sans font-semibold rounded bg-white/20 text-white">
-              N
-            </kbd>
-          </Button>
+          {/* Add Transaction Button (hidden when already on add-transaction; yields to secondary when page CTA owns primary) */}
+          {currentTab !== 'add-transaction' && (
+            <Button
+              variant={useSecondaryTopbarAdd ? 'secondary' : 'primary'}
+              size="md"
+              onClick={() => setCurrentTab('add-transaction')}
+              className="flex items-center gap-1.5 sm:gap-2 max-sm:px-3"
+              aria-label="Add transaction (Press N)"
+            >
+              <PlusIcon size={17} aria-hidden="true" />
+              <span className="hidden sm:inline">Add transaction</span>
+              <span className="sm:hidden">Add</span>
+              <kbd
+                className={`hidden lg:inline-flex items-center justify-center ml-0.5 px-1.5 py-0.5 text-[11px] font-sans font-semibold leading-none rounded-chip ${
+                  useSecondaryTopbarAdd
+                    ? 'bg-surface-2 text-ink-2 border border-line'
+                    : 'bg-[var(--accent-ink)]/15 text-[var(--accent-ink)] border border-[var(--accent-ink)]/25'
+                }`}
+              >
+                N
+              </kbd>
+            </Button>
+          )}
 
-          {/* Mobile Profile Entry (top bar on tablet and phone) */}
+          {/* Mobile Profile Entry */}
           <button
             id="mobileProfileBtn"
             type="button"
             onClick={onOpenProfile}
             aria-label="Open mobile profile settings"
-            className="min-[1025px]:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent font-display text-sm font-semibold hover:bg-accent/20 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-[1025px]:hidden flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full bg-[var(--auth-accent-tint)] border border-[var(--auth-accent)]/25 text-[var(--accent-link)] font-display text-sm font-semibold hover:border-accent transition-[border-color,transform] duration-fast active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {userInitial}
           </button>
@@ -734,44 +710,52 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
       </header>
 
       {/* ====================================================================
-          Mobile Slide-in Drawer (< 1025px) — Gemini Web Style
+          Mobile Slide-in Drawer (< 1025px) — Deep Forest-Charcoal Shell
           ==================================================================== */}
       {isMobileDrawerOpen && (
         <div className="min-[1025px]:hidden fixed inset-0 z-50 flex">
           {/* Backdrop */}
           <div
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm animate-fadeIn"
+            className="fixed inset-0 bg-ink/45 backdrop-blur-xs animate-fadeIn"
             onClick={() => setIsMobileDrawerOpen(false)}
             aria-hidden="true"
           />
 
           {/* Drawer Sheet */}
           <div
+            ref={mobileDrawerRef}
             role="dialog"
+            aria-modal="true"
             aria-label="Mobile Navigation Menu"
-            className="relative w-[280px] max-w-[85vw] bg-surface h-full shadow-3 border-r border-line p-4 flex flex-col justify-between animate-fadeIn z-10"
+            className="sidebar-forest relative w-[280px] max-w-[85vw] bg-[var(--auth-brand-bg)] text-[var(--auth-brand-ink)] h-full shadow-3 border-r border-[var(--auth-brand-border)] p-4 flex flex-col justify-between animate-drawerIn z-10"
           >
             <div className="flex flex-col gap-3">
               {/* Drawer Header with Brand & Close Button */}
-              <div className="flex items-center justify-between pb-2 border-b border-line">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-tint text-accent">
-                    <WalletIcon size={18} />
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--auth-brand-border)]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BrandLogo variant="icon" surface="dark" size="md" alt="" className="shadow-1" />
+                  <div className="min-w-0">
+                    <span className="font-display text-base font-semibold text-[var(--auth-brand-ink)] block leading-tight truncate">
+                      PocketLog
+                    </span>
+                    <span className="text-xs text-[var(--auth-brand-ink-muted)] block leading-tight truncate">
+                      Track daily. Spend clearly.
+                    </span>
                   </div>
-                  <span className="font-display text-base font-semibold text-ink">MoneyTracker</span>
                 </div>
                 <button
+                  ref={mobileDrawerCloseBtnRef}
                   type="button"
                   onClick={() => setIsMobileDrawerOpen(false)}
                   aria-label="Close menu"
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-btn text-[var(--auth-brand-ink-muted)] hover:text-[var(--auth-brand-ink)] hover:bg-[var(--auth-brand-card-bg)] transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  <XIcon size={18} />
+                  <XIcon size={18} aria-hidden="true" />
                 </button>
               </div>
 
               {/* Mobile Drawer Navigation Items */}
-              <nav aria-label="Mobile Drawer Navigation" className="flex flex-col gap-1 mt-2">
+              <nav aria-label="Mobile Drawer Navigation" className="flex flex-col gap-1 mt-1">
                 {MAIN_NAV_ITEMS.map((item) => {
                   const isActive = currentTab === item.id;
                   const IconComponent = item.icon;
@@ -779,41 +763,46 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                     <button
                       key={item.id}
                       type="button"
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         setCurrentTab(item.id);
                         setIsMobileDrawerOpen(false);
                       }}
-                      className={`flex h-11 w-full items-center gap-3 rounded-full px-3.5 text-sm font-medium transition-colors ${
+                      className={`relative flex min-h-[44px] w-full items-center gap-3 rounded-btn px-3 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         isActive
-                          ? 'bg-accent-tint text-accent font-semibold'
-                          : 'text-ink-2 hover:bg-surface-2 hover:text-ink'
+                          ? 'bg-accent-tint text-[var(--auth-brand-ink)] border border-[var(--auth-brand-border)] font-semibold'
+                          : 'text-[var(--auth-brand-ink-muted)] border border-transparent hover:bg-[var(--auth-brand-card-bg)]/60 hover:text-[var(--auth-brand-ink)]'
                       }`}
                     >
-                      <IconComponent size={20} className={isActive ? 'text-accent' : 'text-ink-3'} />
-                      <span>{item.label}</span>
+                      <IconComponent
+                        size={19}
+                        className={isActive ? 'text-[var(--auth-brand-icon)] shrink-0' : 'text-[var(--auth-brand-ink-muted)] shrink-0'}
+                      />
+                      <span className="truncate">{item.label}</span>
                     </button>
                   );
                 })}
               </nav>
             </div>
 
-            {/* Mobile Drawer Profile & Legal Footer */}
-            <div className="border-t border-line pt-3 flex flex-col gap-2">
+            {/* Clean Mobile Drawer Profile & Sign-Out Footer */}
+            <div className="border-t border-[var(--auth-brand-border)] pt-3 flex flex-col gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   onOpenProfile();
                   setIsMobileDrawerOpen(false);
                 }}
-                className="flex w-full items-center gap-3 rounded-full p-1.5 hover:bg-surface-2 transition-colors text-left"
+                className="flex w-full items-center gap-3 rounded-btn p-2 hover:bg-[var(--auth-brand-card-bg)]/80 transition-colors duration-fast text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-tint font-display text-sm font-semibold text-accent">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--auth-brand-mark-bg)] border border-[var(--auth-brand-border)] font-display text-sm font-semibold text-[var(--auth-brand-ink)]">
                   {userInitial}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="truncate text-sm font-medium text-ink">{displayName}</p>
-                  <p className="truncate text-xs text-ink-3">{user?.email || ''}</p>
+                  <p className="truncate text-sm font-medium text-[var(--auth-brand-ink)]">{displayName}</p>
+                  <p className="truncate text-xs text-[var(--auth-brand-ink-muted)]">{user?.email || ''}</p>
                 </div>
+                <SettingsIcon size={16} className="text-[var(--auth-brand-ink-muted)] shrink-0" aria-hidden="true" />
               </button>
 
               <button
@@ -822,70 +811,11 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
                   signOut();
                   setIsMobileDrawerOpen(false);
                 }}
-                className="flex w-full items-center gap-3 rounded-full px-3 py-2 text-xs font-medium text-ink-3 hover:text-danger hover:bg-danger-tint transition-colors"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-btn px-3 py-2 text-xs font-medium text-[var(--auth-brand-ink-muted)] hover:text-[#FCA5A5] hover:bg-[#3B1B19] transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <LogOutIcon size={16} />
+                <LogOutIcon size={16} aria-hidden="true" />
                 <span>Sign out</span>
               </button>
-
-              <div className="flex items-center justify-center gap-2 pt-2 text-[11px] text-ink-3 border-t border-line/60">
-                <a
-                  href="/terms"
-                  onClick={(e) => {
-                    handleNavigateLegal('/terms')(e);
-                    setIsMobileDrawerOpen(false);
-                  }}
-                  className="hover:text-ink hover:underline"
-                >
-                  Terms
-                </a>
-                <span>•</span>
-                <a
-                  href="/privacy"
-                  onClick={(e) => {
-                    handleNavigateLegal('/privacy')(e);
-                    setIsMobileDrawerOpen(false);
-                  }}
-                  className="hover:text-ink hover:underline"
-                >
-                  Privacy
-                </a>
-                <span>•</span>
-                <a
-                  href="/help"
-                  onClick={(e) => {
-                    handleNavigateLegal('/help')(e);
-                    setIsMobileDrawerOpen(false);
-                  }}
-                  className="hover:text-ink hover:underline"
-                >
-                  Help
-                </a>
-                <span>•</span>
-                <button
-                  id="mobileFeedbackBtn"
-                  type="button"
-                  onClick={() => {
-                    setIsFeedbackOpen(true);
-                    setIsMobileDrawerOpen(false);
-                  }}
-                  className="hover:text-ink hover:underline"
-                >
-                  Feedback
-                </button>
-                <span>•</span>
-                <button
-                  id="mobileShortcutsBtn"
-                  type="button"
-                  onClick={() => {
-                    setIsShortcutsOpen(true);
-                    setIsMobileDrawerOpen(false);
-                  }}
-                  className="hover:text-ink hover:underline"
-                >
-                  Shortcuts
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -900,16 +830,16 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
           isSidebarCollapsed ? 'min-[1025px]:pl-[68px]' : 'min-[1025px]:pl-[256px]'
         }`}
       >
-        <div className="mx-auto max-w-content w-full px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col justify-between">
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col justify-between">
           {/* Demo Mode Notice Banner (WEB-14) */}
           {isDemoMode && (
             <div
               id="demoModeBanner"
               role="alert"
-              className="mb-6 p-3.5 sm:p-4 rounded-card bg-accent-tint/60 border border-accent/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-ink"
+              className="mb-6 p-3.5 sm:p-4 rounded-card bg-[var(--auth-accent-tint)] border border-[var(--auth-accent)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-ink"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <SparklesIcon size={18} className="text-accent shrink-0" />
+                <SparklesIcon size={18} className="text-[var(--accent-link)] shrink-0" aria-hidden="true" />
                 <span>
                   <strong>Interactive Demo Mode:</strong> Exploring with sample personal finance records. Changes exist in session memory only.
                 </span>
@@ -933,11 +863,11 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
             <div
               id="emailVerificationBanner"
               role="alert"
-              className="mb-6 p-3.5 sm:p-4 rounded-card bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-ink"
+              className="mb-6 p-3.5 sm:p-4 rounded-card bg-warning-tint border border-warning/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-ink"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <AlertCircleIcon size={18} className="text-amber-500 shrink-0" />
-                <span className="truncate">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                <AlertCircleIcon size={18} className="text-warning shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                <span className="break-words">
                   Please verify your email address (<strong>{user.email}</strong>) to secure your account.
                 </span>
               </div>
@@ -971,7 +901,7 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
           </div>
 
           {/* ====================================================================
-              Footer with Terms & Privacy links (Always at the bottom of the website)
+              Footer with Terms, Privacy, Help, Feedback & Shortcuts (Single source of truth)
               ==================================================================== */}
           <footer
             id="websiteFooter"
@@ -979,39 +909,49 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
             className="mt-12 pt-6 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-ink-3"
           >
             <div>
-              <span>MoneyTracker • Personal Finance Manager</span>
+              <span>PocketLog &middot; Track daily. Spend clearly.</span>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
               <a
                 href="/terms"
                 onClick={handleNavigateLegal('/terms')}
                 className="hover:text-ink transition-colors hover:underline font-medium"
               >
-                Terms and Conditions
+                Terms
               </a>
-              <span>•</span>
+              <span aria-hidden="true">&middot;</span>
               <a
                 href="/privacy"
                 onClick={handleNavigateLegal('/privacy')}
                 className="hover:text-ink transition-colors hover:underline font-medium"
               >
-                Privacy Policy
+                Privacy
               </a>
-              <span>•</span>
+              <span aria-hidden="true">&middot;</span>
               <a
                 href="/help"
                 onClick={handleNavigateLegal('/help')}
                 className="hover:text-ink transition-colors hover:underline font-medium"
               >
-                Help &amp; FAQ
+                Help
               </a>
-              <span>•</span>
+              <span aria-hidden="true">&middot;</span>
               <button
+                id="feedbackBtn"
                 type="button"
                 onClick={() => setIsFeedbackOpen(true)}
                 className="hover:text-ink transition-colors hover:underline font-medium"
               >
                 Feedback
+              </button>
+              <span aria-hidden="true">&middot;</span>
+              <button
+                id="shortcutsBtn"
+                type="button"
+                onClick={() => setIsShortcutsOpen(true)}
+                className="hover:text-ink transition-colors hover:underline font-medium"
+              >
+                Shortcuts
               </button>
             </div>
           </footer>
@@ -1033,12 +973,6 @@ export function AppShell({ children, onOpenProfile, defaultSidebarCollapsed }: A
       <ShortcutsModal
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
-      />
-
-      {/* What's New Changelog Drawer (WEB-17) */}
-      <ChangelogDrawer
-        isOpen={isChangelogOpen}
-        onClose={() => setIsChangelogOpen(false)}
       />
     </div>
   );

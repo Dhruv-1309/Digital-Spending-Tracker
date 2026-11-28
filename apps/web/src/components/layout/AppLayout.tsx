@@ -1,11 +1,12 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useTracker } from '../../hooks/useTracker';
-import { getTabFromRoute } from '../../lib/routes';
+import { getTabFromRoute, isLoginRoute, isSafeRelativeRedirect, isValidNavTab, navigateTo } from '../../lib/routes';
 import { ToastContainer } from '../common/ToastContainer';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { AuthModal } from '../auth/AuthModal';
 import { AppShell } from './AppShell';
+import { BrandLogo } from '../common/BrandLogo';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { DashboardTab } from '../dashboard/DashboardTab';
 import { ProfileModal } from '../profile/ProfileModal';
@@ -32,8 +33,11 @@ function TabLoadingFallback() {
       role="status"
       aria-label="Loading view"
     >
-      <div className="w-8 h-8 rounded-full border-2 border-line-strong border-t-accent animate-spin" />
-      <span className="text-xs text-ink-3">Loading view...</span>
+      <BrandLogo variant="icon" size="md" alt="" className="opacity-90" />
+      <div className="flex items-center gap-2">
+        <div className="w-4 h-4 rounded-full border-2 border-line-strong border-t-accent animate-spin" />
+        <span className="text-xs text-ink-3">Loading PocketLog view...</span>
+      </div>
     </div>
   );
 }
@@ -46,9 +50,67 @@ function TabLoadingFallback() {
  */
 export function AppLayout() {
   const { user } = useAuth();
-  const { currentTab, transactions, autopays, isLoading } = useTracker();
+  const { currentTab, setCurrentTab, transactions, autopays, isLoading } = useTracker();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+
+  // Immediately redirect authenticated users off /login or ?redirect= URLs using replaceState
+  // so Dashboard never renders under /login (post-login or active 15-day session).
+  useLayoutEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+
+    const { pathname, hash, search } = window.location;
+    const onLoginUrl = isLoginRoute(pathname, hash);
+    const searchParams = new URLSearchParams(search);
+    const rawRedirect = searchParams.get('redirect');
+    const hasRedirectParam = searchParams.has('redirect');
+
+    let storedTab: ReturnType<typeof getTabFromRoute> = null;
+    try {
+      const stored = sessionStorage.getItem('post_login_redirect');
+      if (stored && isValidNavTab(stored)) {
+        storedTab = stored;
+      }
+      if (stored !== null) {
+        sessionStorage.removeItem('post_login_redirect');
+      }
+    } catch {
+      // ignore sessionStorage error
+    }
+
+    const tabFromUrl = getTabFromRoute(pathname, hash, search);
+    const targetTab = storedTab || tabFromUrl;
+
+    if (targetTab && targetTab !== 'dashboard') {
+      if (currentTab !== targetTab) {
+        setCurrentTab(targetTab);
+      }
+      const targetPath = `/${targetTab}`;
+      if (onLoginUrl || hasRedirectParam || pathname !== targetPath) {
+        navigateTo(targetPath, { replace: true });
+      }
+      return;
+    }
+
+    if (rawRedirect && isSafeRelativeRedirect(rawRedirect)) {
+      const normalized = rawRedirect.startsWith('/') ? rawRedirect : `/${rawRedirect}`;
+      const cleanNormalized = normalized.replace(/\/+$/, '') || '/';
+      const dest =
+        cleanNormalized === '/dashboard' ||
+        cleanNormalized === '/login' ||
+        cleanNormalized === '/signin'
+          ? '/'
+          : normalized;
+      if (pathname + search + hash !== dest) {
+        navigateTo(dest, { replace: true });
+      }
+      return;
+    }
+
+    if (onLoginUrl || hasRedirectParam) {
+      navigateTo('/', { replace: true });
+    }
+  }, [user, currentTab, setCurrentTab]);
 
   // First-run onboarding check (UX-16):
   // Prompt 3-step setup or sample data walkthrough for accounts with zero transactions/autopays
@@ -68,7 +130,7 @@ export function AppLayout() {
   // Dynamic document.title when unauthenticated (UX-13)
   useEffect(() => {
     if (!user && typeof document !== 'undefined') {
-      document.title = 'Sign In — MoneyTracker';
+      document.title = 'Sign In — PocketLog';
     }
   }, [user]);
 

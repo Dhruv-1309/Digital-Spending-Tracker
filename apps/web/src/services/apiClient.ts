@@ -183,6 +183,9 @@ export async function apiRequest<T = any>(
       }
 
       const code = errorJson?.error?.code || 'API_ERROR';
+      if (response.status === 401 && code === 'SESSION_EXPIRED' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mt:session-expired'));
+      }
       let message = errorJson?.error?.message;
       if (!message) {
         if (response.status === 401) {
@@ -245,6 +248,7 @@ export function mapDbAutopayToUi(raw: any): AutopayPlan {
     type: raw.type,
     category: raw.category,
     paymentMethod: raw.paymentMethod,
+    description: raw.description || undefined,
     day: raw.day,
     active: raw.active ?? true,
     lastProcessedMonth: raw.lastProcessedDate ? new Date(raw.lastProcessedDate).toISOString().slice(0, 7) : undefined,
@@ -262,6 +266,12 @@ export const apiClient = {
     return apiRequest('/users/me', {
       method: 'PATCH',
       body: JSON.stringify(data),
+    });
+  },
+
+  async revokeSessions() {
+    return apiRequest('/users/me/revoke-sessions', {
+      method: 'POST',
     });
   },
 
@@ -453,8 +463,8 @@ export const apiClient = {
       amountPaise: rupeesToPaise(plan.amount),
       type: plan.type,
       category: plan.category,
-      paymentMethod: plan.paymentMethod,
       day: plan.day,
+      description: plan.description || '',
       active: plan.active ?? true,
     };
     const res = await apiRequest('/autopay', {

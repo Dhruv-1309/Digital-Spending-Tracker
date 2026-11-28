@@ -38,8 +38,8 @@ export function getThemeTokens(): ThemeTokens {
       ink: '#1F1B16',
       ink2: '#5C554B',
       ink3: '#766E62',
-      accent: '#2A4FD6',
-      accentTint: '#E6EBFB',
+      accent: '#0B5939',
+      accentTint: '#E1F2E7',
       income: '#2E7D5B',
       incomeTint: '#E4F2EA',
       warning: '#9A6700',
@@ -61,8 +61,8 @@ export function getThemeTokens(): ThemeTokens {
     ink: computed.getPropertyValue('--ink').trim() || '#1F1B16',
     ink2: computed.getPropertyValue('--ink-2').trim() || '#5C554B',
     ink3: computed.getPropertyValue('--ink-3').trim() || '#766E62',
-    accent: computed.getPropertyValue('--accent').trim() || '#2A4FD6',
-    accentTint: computed.getPropertyValue('--accent-tint').trim() || '#E6EBFB',
+    accent: computed.getPropertyValue('--accent').trim() || '#0B5939',
+    accentTint: computed.getPropertyValue('--accent-tint').trim() || '#E1F2E7',
     income: computed.getPropertyValue('--income').trim() || '#2E7D5B',
     incomeTint: computed.getPropertyValue('--income-tint').trim() || '#E4F2EA',
     warning: computed.getPropertyValue('--warning').trim() || '#9A6700',
@@ -116,12 +116,23 @@ export function customHtmlTooltip<TType extends ChartType = ChartType>(
   if (tooltip.body) {
     const titleLines = tooltip.title || [];
     const titleText = titleLines.join(' ');
+    const fragment = document.createDocumentFragment();
 
-    let html = '';
     if (titleText) {
-      html += `<div style="font-weight: 600; color: var(--ink-2); margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line);">${titleText}</div>`;
+      const titleDiv = document.createElement('div');
+      titleDiv.style.fontWeight = '600';
+      titleDiv.style.color = 'var(--ink-2)';
+      titleDiv.style.marginBottom = '6px';
+      titleDiv.style.paddingBottom = '4px';
+      titleDiv.style.borderBottom = '1px solid var(--line)';
+      titleDiv.textContent = titleText;
+      fragment.appendChild(titleDiv);
     }
-    html += '<div style="display: flex; flex-direction: column; gap: 4px;">';
+
+    const listDiv = document.createElement('div');
+    listDiv.style.display = 'flex';
+    listDiv.style.flexDirection = 'column';
+    listDiv.style.gap = '4px';
 
     tooltip.dataPoints.forEach((point) => {
       const raw = point.raw as number | null;
@@ -129,30 +140,67 @@ export function customHtmlTooltip<TType extends ChartType = ChartType>(
       const formattedVal = typeof raw === 'number' ? `₹${formatIndianGrouping(raw)}` : String(raw);
       const ds = point.dataset as Record<string, unknown>;
       const label = (ds.label as string) || point.label || '';
-      const dotColor =
+      const rawDotColor =
         (ds.borderColor as string) ||
         (Array.isArray(ds.backgroundColor)
           ? (ds.backgroundColor[point.dataIndex] as string)
           : (ds.backgroundColor as string)) ||
         'var(--accent)';
+      const dotColor = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\)|var\(--[a-zA-Z0-9-]+\))$/.test(
+        String(rawDotColor).trim(),
+      )
+        ? String(rawDotColor).trim()
+        : 'var(--accent)';
 
-      html += `
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 14px;">
-          <span style="display: flex; align-items: center; gap: 6px; color: var(--ink-2);">
-            <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${dotColor};"></span>
-            <span>${label}</span>
-          </span>
-          <span style="font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink);">${formattedVal}</span>
-        </div>
-      `;
+      const rowDiv = document.createElement('div');
+      rowDiv.style.display = 'flex';
+      rowDiv.style.alignItems = 'center';
+      rowDiv.style.justifyContent = 'space-between';
+      rowDiv.style.gap = '14px';
+
+      const leftSpan = document.createElement('span');
+      leftSpan.style.display = 'flex';
+      leftSpan.style.alignItems = 'center';
+      leftSpan.style.gap = '6px';
+      leftSpan.style.color = 'var(--ink-2)';
+
+      const dotSpan = document.createElement('span');
+      dotSpan.style.display = 'inline-block';
+      dotSpan.style.width = '8px';
+      dotSpan.style.height = '8px';
+      dotSpan.style.borderRadius = '50%';
+      dotSpan.style.backgroundColor = dotColor;
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = label;
+
+      leftSpan.appendChild(dotSpan);
+      leftSpan.appendChild(labelSpan);
+
+      const valSpan = document.createElement('span');
+      valSpan.style.fontWeight = '600';
+      valSpan.style.fontVariantNumeric = 'tabular-nums';
+      valSpan.style.color = 'var(--ink)';
+      valSpan.textContent = formattedVal;
+
+      rowDiv.appendChild(leftSpan);
+      rowDiv.appendChild(valSpan);
+      listDiv.appendChild(rowDiv);
     });
-    html += '</div>';
+    fragment.appendChild(listDiv);
 
     if (tooltip.footer && tooltip.footer.length > 0) {
-      html += `<div style="margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3);">${tooltip.footer.join(' ')}</div>`;
+      const footerDiv = document.createElement('div');
+      footerDiv.style.marginTop = '6px';
+      footerDiv.style.paddingTop = '4px';
+      footerDiv.style.borderTop = '1px solid var(--line)';
+      footerDiv.style.fontSize = '11px';
+      footerDiv.style.color = 'var(--ink-3)';
+      footerDiv.textContent = tooltip.footer.join(' ');
+      fragment.appendChild(footerDiv);
     }
 
-    tooltipEl.innerHTML = html;
+    tooltipEl.replaceChildren(fragment);
   }
 
   const { offsetLeft: positionX, offsetTop: positionY } = chart.canvas;
@@ -199,7 +247,19 @@ export type ChartAnimationConfig = false | { duration: number; easing: 'easeOutQ
 export function useChartTheme() {
   const [isFirstRender, setIsFirstRender] = useState<boolean>(true);
   const prefersReduced = useReducedMotion();
-  const themeTokens = useMemo(() => getThemeTokens(), []);
+  const [themeTokens, setThemeTokens] = useState<ThemeTokens>(() => getThemeTokens());
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      setThemeTokens(getThemeTokens());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class'],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const handle = requestAnimationFrame(() => {

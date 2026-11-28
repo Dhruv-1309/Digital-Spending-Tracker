@@ -31,6 +31,9 @@ import { syncRouter } from './routes/syncRoutes.js';
 export function createApp() {
   const app = express();
 
+  // Trust immediate reverse proxy hop so req.ip cannot be spoofed via leftmost X-Forwarded-For
+  app.set('trust proxy', 1);
+
   // 1. Security Headers (SEC-4)
   app.use(
     helmet({
@@ -39,6 +42,10 @@ export function createApp() {
           defaultSrc: ["'none'"],
           frameAncestors: ["'none'"],
         },
+      },
+      hsts: {
+        maxAge: 31536000,
+        includeSubDomains: true,
       },
       referrerPolicy: {
         policy: 'strict-origin-when-cross-origin',
@@ -61,8 +68,7 @@ export function createApp() {
           !origin ||
           config.allowedOrigins.includes(origin) ||
           config.nodeEnv === 'development' ||
-          config.nodeEnv === 'test' ||
-          /^https:\/\/digital-spending-tracker.*\.vercel\.app$/.test(origin)
+          config.nodeEnv === 'test'
         ) {
           callback(null, true);
         } else {

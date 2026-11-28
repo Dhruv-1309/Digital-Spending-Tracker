@@ -5,93 +5,88 @@ export interface EmptyStateProps {
   description: string;
   illustration?: React.ReactNode;
   action?: React.ReactNode;
+  hint?: React.ReactNode;
   className?: string;
 }
 
 /**
- * Default Warm Palette SVG Illustration (Haikei fluid geometry)
- * Rendered inline to guarantee zero broken images, zero network lag, and instant rendering.
+ * Default Botanical Pine & Warm Parchment Icon Badge
+ * Light mode uses warm surface-2 + hairline ring with deep forest accent;
+ * dark mode shifts to a crisp white/5 badge with white/10 ring and clear mint icon.
  */
 function DefaultWarmIllustration() {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 200 200"
-      fill="none"
-      width="120"
-      height="120"
-      className="w-28 h-28 object-contain"
+    <div
+      className="flex h-16 w-16 items-center justify-center rounded-full bg-surface-2 border border-line text-[var(--accent)] [[data-theme=dark]_&]:bg-white/5 [[data-theme=dark]_&]:border-white/10 [:root.dark_&]:bg-white/5 [:root.dark_&]:border-white/10 [[data-theme=dark]_&]:text-[var(--auth-brand-icon)] [:root.dark_&]:text-[var(--auth-brand-icon)]"
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id="empty-state-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#E6EBFB" />
-          <stop offset="100%" stopColor="#F3EEE6" />
-        </linearGradient>
-      </defs>
-      {/* Background organic blob */}
-      <path
-        d="M100 25C145 25 178 58 178 100C178 142 143 175 100 175C57 175 22 142 22 100C22 58 55 25 100 25Z"
-        fill="#F3EEE6"
-      />
-      {/* Layered fluid shape */}
-      <path
-        d="M110 40C150 48 165 80 160 115C155 150 125 165 95 160C65 155 40 130 45 95C50 60 70 32 110 40Z"
-        fill="url(#empty-state-grad)"
-      />
-      {/* Central surface circle */}
-      <circle cx="100" cy="100" r="32" fill="#FFFFFF" stroke="#E6DFD3" strokeWidth="2" />
-      {/* Geometric emblem in accent tint */}
-      <rect
-        x="88"
-        y="88"
-        width="24"
-        height="24"
-        rx="6"
-        fill="#2A4FD6"
-        fillOpacity="0.12"
-        stroke="#2A4FD6"
-        strokeWidth="2"
-      />
-      <path
-        d="M96 100H104M100 96V104"
-        stroke="#2A4FD6"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 28 28"
+        fill="none"
+        width="28"
+        height="28"
+        className="h-7 w-7"
+        aria-hidden="true"
+      >
+        <rect
+          x="3"
+          y="3"
+          width="22"
+          height="22"
+          rx="6"
+          fill="currentColor"
+          fillOpacity="0.12"
+          stroke="currentColor"
+          strokeWidth="1.75"
+        />
+        <path
+          d="M10 14H18M14 10V18"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
   );
 }
 
 /**
  * EmptyState Primitive (SPEC Section 5)
  * Slot for warm palette SVG illustration, clear headline, single explanatory sentence,
- * and primary action button (e.g. "Add your first transaction").
+ * primary action button, and optional keyboard shortcut hint.
  */
 export function EmptyState({
   title,
   description,
   illustration,
   action,
+  hint,
   className = '',
 }: EmptyStateProps) {
   return (
     <div
-      className={`flex flex-col items-center justify-center text-center p-8 sm:p-12 rounded-card bg-surface border border-line shadow-1 max-w-lg mx-auto ${className}`}
+      className={`flex flex-col items-center justify-center text-center p-6 sm:p-8 rounded-card bg-surface border border-line shadow-1 max-w-lg mx-auto ${className}`}
     >
-      <div className="mb-5 flex items-center justify-center">
+      <div className="mb-4 flex items-center justify-center">
         {illustration || <DefaultWarmIllustration />}
       </div>
 
-      <h3 className="font-display text-lg sm:text-xl font-semibold text-ink mb-1.5">
+      <h2 className="font-display text-lg sm:text-xl font-semibold text-ink mb-1.5">
         {title}
-      </h3>
+      </h2>
 
-      <p className="text-sm text-ink-2 max-w-sm mb-6 leading-relaxed">
+      <p className="text-sm text-ink-2 max-w-sm mb-5 leading-relaxed">
         {description}
       </p>
 
       {action && <div className="inline-flex items-center justify-center">{action}</div>}
+
+      {hint && (
+        <div className="mt-3.5 text-xs text-ink-3 flex items-center justify-center gap-1.5">
+          {hint}
+        </div>
+      )}
     </div>
   );
 }

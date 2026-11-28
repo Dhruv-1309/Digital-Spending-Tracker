@@ -14,12 +14,12 @@ export interface LogContext {
 export const logger = {
   warn(message: string, error?: unknown, context?: LogContext): void {
     if (typeof console !== 'undefined' && typeof console.warn === 'function') {
-      console.warn(`[MoneyTracker WARN] ${message}`, { error, ...context });
+      console.warn(`[PocketLog WARN] ${message}`, { error, ...context });
     }
   },
   error(message: string, error?: unknown, context?: LogContext): void {
     if (typeof console !== 'undefined' && typeof console.error === 'function') {
-      console.error(`[MoneyTracker ERROR] ${message}`, { error, ...context });
+      console.error(`[PocketLog ERROR] ${message}`, { error, ...context });
     }
   },
 };

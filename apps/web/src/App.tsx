@@ -57,31 +57,31 @@ function AppContent() {
     if (typeof document === 'undefined') return;
     switch (route) {
       case 'landing':
-        document.title = 'MoneyTracker — Smart Cashflow & Spending Tracker';
+        document.title = 'PocketLog — Track daily. Spend clearly.';
         break;
       case 'terms':
-        document.title = 'Terms and Conditions — MoneyTracker';
+        document.title = 'Terms and Conditions — PocketLog';
         break;
       case 'privacy':
-        document.title = 'Privacy Policy — MoneyTracker';
+        document.title = 'Privacy Policy — PocketLog';
         break;
       case 'about':
-        document.title = 'About — MoneyTracker';
+        document.title = 'About — PocketLog';
         break;
       case 'accessibility':
-        document.title = 'Accessibility Statement — MoneyTracker';
+        document.title = 'Accessibility Statement — PocketLog';
         break;
       case 'help':
-        document.title = 'Help & Support — MoneyTracker';
+        document.title = 'Help & Support — PocketLog';
         break;
       case 'not-found':
-        document.title = 'Page Not Found — MoneyTracker';
+        document.title = 'Page Not Found — PocketLog';
         break;
       case 'design':
-        document.title = 'Design System — MoneyTracker Dev';
+        document.title = 'Design System — PocketLog Dev';
         break;
       case 'audit':
-        document.title = 'State Audit — MoneyTracker Dev';
+        document.title = 'State Audit — PocketLog Dev';
         break;
       default:
         // Main application views set their document.title via AppShell / AppLayout

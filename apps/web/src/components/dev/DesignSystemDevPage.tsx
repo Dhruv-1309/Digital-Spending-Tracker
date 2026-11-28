@@ -148,7 +148,7 @@ export function DesignSystemDevPage() {
               Dev Preview Route
             </span>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', lineHeight: '36px', fontWeight: 600, marginTop: '8px', margin: '8px 0 0' }}>
-              MoneyTracker Design Tokens & Foundations
+              PocketLog Design Tokens & Foundations
             </h1>
             <p style={{ color: 'var(--ink-2)', fontSize: '14px', margin: '4px 0 0' }}>
               SPEC Sections 3, 4 & 7 · Excluded from production builds
@@ -276,7 +276,7 @@ export function DesignSystemDevPage() {
             <div style={{ borderBottom: '1px solid var(--line)', paddingBottom: '16px', marginBottom: '16px' }}>
               <span style={{ fontSize: '12px', color: 'var(--ink-3)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Body (16px / 24px · Instrument Sans 400 / 500 / 600)</span>
               <div style={{ fontSize: '16px', lineHeight: '24px', color: 'var(--ink)', marginTop: '4px' }}>
-                The redesign changes how MoneyTracker looks, moves and responds; it adds no features and changes no behavior. The direction is light and warm.
+                The redesign changes how PocketLog looks, moves and responds; it adds no features and changes no behavior. The direction is light and warm.
               </div>
             </div>
 

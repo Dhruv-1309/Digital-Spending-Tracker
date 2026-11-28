@@ -43,6 +43,15 @@ export function formatRupees(paise: number): string {
   }).format(rupees);
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Compiles a weekly spending, budget, and autopay digest for a user (DIFF-9).
  */
@@ -207,14 +216,16 @@ export function renderWeeklyDigestHtml(
   userEmail: string,
   userName?: string,
 ): string {
-  const greeting = userName ? `Hello ${userName},` : 'Hello,';
+  const safeName = userName ? escapeHtml(userName) : '';
+  const safeEmail = escapeHtml(userEmail);
+  const greeting = safeName ? `Hello ${safeName},` : 'Hello,';
   const totalFormatted = formatRupees(digest.totalSpentPaise);
   const dailyAvgFormatted = formatRupees(digest.dailyAveragePaise);
 
   const categoryRows = digest.categoryBreakdown.slice(0, 5).map((cat) => `
     <tr>
       <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #1e293b;">
-        ${cat.category}
+        ${escapeHtml(cat.category)}
       </td>
       <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; text-align: right; font-weight: 600; color: #0f172a;">
         ${formatRupees(cat.amountPaise)} (${cat.percent}%)
@@ -226,10 +237,10 @@ export function renderWeeklyDigestHtml(
     ? digest.upcomingAutopays.map((plan) => `
         <tr>
           <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #1e293b;">
-            <strong>${plan.name}</strong> <span style="font-size: 12px; color: #64748b;">(${plan.category})</span>
+            <strong>${escapeHtml(plan.name)}</strong> <span style="font-size: 12px; color: #64748b;">(${escapeHtml(plan.category)})</span>
           </td>
           <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; text-align: right; color: #0f172a;">
-            Due ${plan.dueDateFormatted} &bull; <strong>${formatRupees(plan.amountPaise)}</strong>
+            Due ${escapeHtml(plan.dueDateFormatted)} &bull; <strong>${formatRupees(plan.amountPaise)}</strong>
           </td>
         </tr>
       `).join('')
@@ -255,13 +266,30 @@ export function renderWeeklyDigestHtml(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your Weekly MoneyTracker Summary</title>
+  <title>Your Weekly PocketLog Summary</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 24px;">
-  <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #cbd5e1; overflow: hidden;">
-    <div style="background-color: #0f172a; padding: 20px 24px; color: #ffffff;">
-      <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.5px;">MoneyTracker</h1>
-      <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Weekly Financial Summary &bull; ${digest.startDate} to ${digest.endDate}</p>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF7F2; margin: 0; padding: 24px;">
+  <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; border: 1px solid #E6DFD3; overflow: hidden;">
+    <div style="background-color: #0E2A1F; padding: 20px 24px; color: #FAF9F6;">
+      <table role="presentation" style="border-collapse: collapse;">
+        <tr>
+          <td style="vertical-align: middle; padding-right: 12px;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 100 100" role="img" aria-label="PocketLog">
+              <rect width="100" height="100" rx="20" fill="#18442F"/>
+              <g transform="translate(-5.00 0.00) scale(1.0000)">
+                <path d="M32 80V40C32 27 42 20 55 20C68 20 78 28 78 40" fill="none" stroke="#FAF9F6" stroke-width="16"/>
+                <circle cx="32" cy="80" r="8" fill="#FAF9F6"/>
+                <path d="M78 39.8V40C78 54 60 54 52 67" fill="none" stroke="#6EE7B7" stroke-width="16"/>
+                <circle cx="52" cy="67" r="8" fill="#6EE7B7"/>
+              </g>
+            </svg>
+          </td>
+          <td style="vertical-align: middle;">
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; color: #FAF9F6;">PocketLog</h1>
+            <p style="margin: 2px 0 0 0; font-size: 13px; color: #B9C4BB;">Track daily. Spend clearly. &bull; ${escapeHtml(digest.startDate)} to ${escapeHtml(digest.endDate)}</p>
+          </td>
+        </tr>
+      </table>
     </div>
 
     <div style="padding: 24px;">
@@ -298,9 +326,9 @@ export function renderWeeklyDigestHtml(
     </div>
 
     <!-- Footer -->
-    <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 24px; text-align: center; font-size: 12px; color: #64748b;">
-      <p style="margin: 0 0 6px 0;">You received this email because you opted into weekly summaries for <strong>${userEmail}</strong>.</p>
-      <p style="margin: 0;">To update your preferences, visit your MoneyTracker Profile &rarr; Weekly Email Digest.</p>
+    <div style="background-color: #FAF7F2; border-top: 1px solid #E6DFD3; padding: 16px 24px; text-align: center; font-size: 12px; color: #5C554B;">
+      <p style="margin: 0 0 6px 0;">You received this email because you opted into weekly summaries for <strong>${safeEmail}</strong>.</p>
+      <p style="margin: 0;">To update your preferences, visit your PocketLog Profile &rarr; Weekly Email Digest.</p>
     </div>
   </div>
 </body>
@@ -318,7 +346,7 @@ export function renderWeeklyDigestText(
   const greeting = userName ? `Hello ${userName},` : 'Hello,';
   const lines: string[] = [
     '========================================',
-    'MONEYTRACKER WEEKLY FINANCIAL SUMMARY',
+    'POCKETLOG WEEKLY FINANCIAL SUMMARY',
     `Period: ${digest.startDate} to ${digest.endDate}`,
     '========================================',
     '',
@@ -356,7 +384,7 @@ export function renderWeeklyDigestText(
   lines.push('');
   lines.push('----------------------------------------');
   lines.push(`You received this digest for ${userEmail}.`);
-  lines.push('Manage your notifications anytime in MoneyTracker Profile Settings.');
+  lines.push('Manage your notifications anytime in PocketLog Profile Settings.');
 
   return lines.join('\n');
 }

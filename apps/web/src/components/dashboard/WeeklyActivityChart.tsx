@@ -89,7 +89,10 @@ export function WeeklyActivityChart({ transactions }: WeeklyActivityChartProps) 
           label: 'Expense',
           data: daysData.map((d) => d.expense),
           borderColor: themeTokens.ink,
-          backgroundColor: 'rgba(31, 27, 22, 0.06)',
+          backgroundColor:
+            themeTokens.surface === '#FFFFFF'
+              ? 'rgba(31, 27, 22, 0.06)'
+              : 'rgba(247, 244, 238, 0.08)',
           borderWidth: 2,
           tension: 0.35,
           fill: true,
@@ -168,33 +171,65 @@ export function WeeklyActivityChart({ transactions }: WeeklyActivityChartProps) 
               const dataIndex = tooltip.dataPoints?.[0]?.dataIndex ?? 0;
               const dayItem = daysData[dataIndex];
               const titleText = dayItem ? `${dayItem.label}, ${dayItem.fullDate}` : tooltip.title?.[0] || '';
+              const fragment = document.createDocumentFragment();
 
-              let innerHtml = `<div style="font-weight: 600; color: var(--ink-2); margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line);">${titleText}</div>`;
-              innerHtml += `<div style="display: flex; flex-direction: column; gap: 4px;">`;
+              const titleDiv = document.createElement('div');
+              titleDiv.style.fontWeight = '600';
+              titleDiv.style.color = 'var(--ink-2)';
+              titleDiv.style.marginBottom = '6px';
+              titleDiv.style.paddingBottom = '4px';
+              titleDiv.style.borderBottom = '1px solid var(--line)';
+              titleDiv.textContent = titleText;
+              fragment.appendChild(titleDiv);
+
+              const listDiv = document.createElement('div');
+              listDiv.style.display = 'flex';
+              listDiv.style.flexDirection = 'column';
+              listDiv.style.gap = '4px';
 
               tooltip.dataPoints.forEach((point) => {
                 const isIncome = point.dataset.label === 'Income';
-                const label = point.dataset.label;
+                const label = point.dataset.label || '';
                 const rawVal = (point.raw as number) || 0;
                 const formattedVal = `₹${formatIndianGrouping(rawVal)}`;
                 const dotColor = isIncome ? 'var(--income)' : 'var(--ink)';
                 const valueColor = isIncome ? 'var(--income)' : 'var(--ink)';
 
-                innerHtml += `
-                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px;">
-                    <span style="display: flex; align-items: center; gap: 6px; color: var(--ink-2);">
-                      <span style="display: inline-block; width: 8px; height: 8px; border-radius: 9999px; background-color: ${dotColor};"></span>
-                      ${label}
-                    </span>
-                    <span style="font-variant-numeric: tabular-nums; font-weight: 600; color: ${valueColor};">
-                      ${isIncome && rawVal > 0 ? '+' : ''}${formattedVal}
-                    </span>
-                  </div>
-                `;
-              });
-              innerHtml += `</div>`;
+                const rowDiv = document.createElement('div');
+                rowDiv.style.display = 'flex';
+                rowDiv.style.alignItems = 'center';
+                rowDiv.style.justifyContent = 'space-between';
+                rowDiv.style.gap = '16px';
 
-              tooltipEl.innerHTML = innerHtml;
+                const leftSpan = document.createElement('span');
+                leftSpan.style.display = 'flex';
+                leftSpan.style.alignItems = 'center';
+                leftSpan.style.gap = '6px';
+                leftSpan.style.color = 'var(--ink-2)';
+
+                const dotSpan = document.createElement('span');
+                dotSpan.style.display = 'inline-block';
+                dotSpan.style.width = '8px';
+                dotSpan.style.height = '8px';
+                dotSpan.style.borderRadius = '9999px';
+                dotSpan.style.backgroundColor = dotColor;
+
+                leftSpan.appendChild(dotSpan);
+                leftSpan.appendChild(document.createTextNode(label));
+
+                const valSpan = document.createElement('span');
+                valSpan.style.fontVariantNumeric = 'tabular-nums';
+                valSpan.style.fontWeight = '600';
+                valSpan.style.color = valueColor;
+                valSpan.textContent = `${isIncome && rawVal > 0 ? '+' : ''}${formattedVal}`;
+
+                rowDiv.appendChild(leftSpan);
+                rowDiv.appendChild(valSpan);
+                listDiv.appendChild(rowDiv);
+              });
+
+              fragment.appendChild(listDiv);
+              tooltipEl.replaceChildren(fragment);
             }
 
             const { offsetLeft: positionX, offsetTop: positionY } = chart.canvas;
@@ -249,7 +284,7 @@ export function WeeklyActivityChart({ transactions }: WeeklyActivityChartProps) 
 
       {/* Screen Reader Accessible Data Table (SPEC Section 7) */}
       <div className="sr-only">
-        <h4>Weekly Activity Summary</h4>
+        <h3>Weekly Activity Summary</h3>
         <table>
           <caption>Daily income and expense totals for the past 7 days</caption>
           <thead>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import axe from 'axe-core';
 import { LazyMotion, domAnimation } from 'motion/react';
 import { AuthModal } from '../components/auth/AuthModal';
 import { ProfileModal } from '../components/profile/ProfileModal';
@@ -131,52 +132,118 @@ describe('Phase 8: Auth Redesign Screen', () => {
   });
 
   describe('1. Auth Layout (Desktop split screen & Mobile header strip)', () => {
-    it('renders desktop split screen with auth wave art, MoneyTracker product name, and PRD vision line', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+
+    it('renders desktop split screen with PocketLog branding, tagline, and PRD vision line', () => {
       renderAuthModal();
 
       // Brand panel exists
-      expect(screen.getByText('MoneyTracker')).toBeInTheDocument();
-      expect(screen.getByText('Personal Finance')).toBeInTheDocument();
+      expect(screen.getByText('PocketLog')).toBeInTheDocument();
+      expect(screen.getAllByText('Track daily. Spend clearly.').length).toBeGreaterThanOrEqual(1);
+      const desktopHiddenBrandHeader = screen.getByAltText('PocketLog').closest('div');
+      expect(desktopHiddenBrandHeader).toHaveClass('lg:hidden');
 
       // PRD vision line: "No trackers, no bank logins."
       expect(screen.getByText('No trackers, no bank logins.')).toBeInTheDocument();
 
-      // SVG wave image over --bg
-      const waveImg = document.getElementById('authWaveImg');
-      expect(waveImg).toBeInTheDocument();
+      // Solid brand panel without decorative wave image
+      expect(document.getElementById('authBrandPanel')).toBeInTheDocument();
+      expect(document.getElementById('authWaveImg')).not.toBeInTheDocument();
     });
 
-    it('renders two-option SegmentedControl for switching between sign in and sign up', () => {
+    it('renders 50/50 split with 3 privacy pillars, Continue with Google above inline email + Continue, and footer toggle', () => {
       renderAuthModal();
 
-      const segmentedControl = screen.getByRole('radiogroup');
-      expect(segmentedControl).toBeInTheDocument();
+      expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Sample INR ledger preview/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Zero account aggregators')).toBeInTheDocument();
+      expect(screen.getByText('Exact integer-paise math')).toBeInTheDocument();
+      expect(screen.getByText('Offline-first sync queue')).toBeInTheDocument();
 
-      const signInTab = screen.getByRole('radio', { name: 'Sign In' });
-      const signUpTab = screen.getByRole('radio', { name: 'Sign Up' });
-      expect(signInTab).toBeInTheDocument();
-      expect(signUpTab).toBeInTheDocument();
-      expect(signInTab).toHaveAttribute('aria-checked', 'true');
+      const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
+      const emailInput = screen.getByLabelText(/Email/i, { selector: 'input' });
+      const continueBtn = screen.getByRole('button', { name: /^Continue$/i });
+      expect(googleBtn).toBeInTheDocument();
+      expect(emailInput).toBeInTheDocument();
+      expect(continueBtn).toBeInTheDocument();
+
+      // Google button sits before inline email input
+      expect(
+        Boolean(googleBtn.compareDocumentPosition(emailInput) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true);
+
+      // Password input stays hidden until Continue with valid email
+      expect(screen.queryByLabelText(/Password/i, { selector: 'input' })).not.toBeInTheDocument();
+      fireEvent.change(emailInput, { target: { value: 'alex@example.com' } });
+      fireEvent.click(continueBtn);
+
+      expect(screen.getByLabelText(/Password/i, { selector: 'input' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Already have an account/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/By continuing, you agree to our/i)).toBeInTheDocument();
+    });
+
+    it('does not show Last used badge on a fresh browser with no prior auth history', () => {
+      renderAuthModal();
+      expect(screen.queryByTestId('last-used-badge')).not.toBeInTheDocument();
+    });
+
+    it('shows Last used badge anchored to Google button when last method is google', () => {
+      localStorage.setItem('moneytracker_last_auth_method', 'google');
+      renderAuthModal();
+
+      const badge = screen.getByTestId('last-used-badge');
+      expect(badge).toHaveTextContent('Last used');
+      const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
+      expect(badge.parentElement).toContainElement(googleBtn);
+    });
+
+    it('shows Last used badge beside Email header when last method is password', () => {
+      localStorage.setItem('moneytracker_last_auth_method', 'password');
+      renderAuthModal();
+
+      const badge = screen.getByTestId('last-used-badge');
+      expect(badge).toHaveTextContent('Last used');
+      const emailLabel = screen.getByText('Email');
+      expect(badge.parentElement).toContainElement(emailLabel);
+    });
+
+    it('displays 15-day session expiration notice when sessionExpiredNotice is set', () => {
+      renderAuthModal({
+        sessionExpiredNotice: 'Your session expired after 15 days. Please sign in again.',
+      });
+
+      const notice = screen.getByTestId('session-expired-notice');
+      expect(notice).toHaveTextContent('Your session expired after 15 days. Please sign in again.');
     });
   });
 
   describe('2. Form Behaviors & Field Controls', () => {
-    it('switches between Sign In and Sign Up modes and changes headers and buttons', () => {
+    it('renders unified Open your ledger copy and reveals password step with Forgot password', () => {
       renderAuthModal();
 
-      expect(screen.getByText('Sign in with email')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Get Started/i })).toBeInTheDocument();
+      expect(screen.getByText('Open your ledger')).toBeInTheDocument();
+      expect(screen.getByText('Continue privately with Google or email.')).toBeInTheDocument();
 
-      // Switch to Sign Up
-      const signUpTab = screen.getByRole('radio', { name: 'Sign Up' });
-      fireEvent.click(signUpTab);
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'alex@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
-      expect(screen.getByText('Create your account')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Create Account/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/Password/i, { selector: 'input' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Forgot password\?/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Continue$/i })).toBeInTheDocument();
     });
 
     it('toggles password visibility between password and text input types', () => {
       renderAuthModal();
+
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'alex@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       const passwordInput = screen.getByLabelText(/Password/i, { selector: 'input' });
       expect(passwordInput).toHaveAttribute('type', 'password');
@@ -191,62 +258,103 @@ describe('Phase 8: Auth Redesign Screen', () => {
       expect(passwordInput).toHaveAttribute('type', 'password');
     });
 
-    it('shows inline error with shake when submitting empty fields', async () => {
+    it('shows inline error with shake when submitting empty email or password', async () => {
       renderAuthModal();
 
-      const submitBtn = screen.getByRole('button', { name: /Get Started/i });
-      fireEvent.click(submitBtn);
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
-      const errorAlert = await screen.findByRole('alert');
-      expect(errorAlert).toBeInTheDocument();
-      expect(errorAlert).toHaveTextContent('Please enter both email and password');
-      expect(errorAlert).toHaveClass('animate-shake');
+      const emailAlert = await screen.findByText('Please enter your email address.');
+      expect(emailAlert).toBeInTheDocument();
+      expect(document.getElementById('authError')).toHaveClass('animate-shake');
+
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'user@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+      const passAlert = await screen.findByText('Please enter both email and password');
+      expect(passAlert).toBeInTheDocument();
     });
 
-    it('calls signInWithEmail with credentials on valid form submission', async () => {
+    it('calls signInWithEmail with credentials for existing account submission', async () => {
       const { authValue } = renderAuthModal();
 
       fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
         target: { value: 'user@example.com' },
       });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
       fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
         target: { value: 'mysecretpass' },
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Get Started/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       await waitFor(() => {
         expect(authValue.signInWithEmail).toHaveBeenCalledWith('user@example.com', 'mysecretpass');
       });
+      expect(authValue.signUpWithEmail).not.toHaveBeenCalled();
     });
 
-    it('calls signUpWithEmail in sign up mode on form submission', async () => {
-      const { authValue } = renderAuthModal();
-
-      fireEvent.click(screen.getByRole('radio', { name: 'Sign Up' }));
+    it('routes new users cleanly to signUpWithEmail when signInWithEmail reports no matching account', async () => {
+      const { authValue } = renderAuthModal({
+        signInWithEmail: vi
+          .fn()
+          .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+      });
 
       fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
         target: { value: 'newuser@example.com' },
       });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
       fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
         target: { value: 'newpassword123' },
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       await waitFor(() => {
+        expect(authValue.signInWithEmail).toHaveBeenCalledWith('newuser@example.com', 'newpassword123');
         expect(authValue.signUpWithEmail).toHaveBeenCalledWith('newuser@example.com', 'newpassword123');
       });
     });
 
-    it('rejects common blacklisted passwords and shows inline warning (AUTH-5)', async () => {
-      const { authValue } = renderAuthModal();
+    it('shows unified credential error when existing user enters wrong password', async () => {
+      const { authValue } = renderAuthModal({
+        signInWithEmail: vi
+          .fn()
+          .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+        signUpWithEmail: vi
+          .fn()
+          .mockRejectedValue(new Error('This email is already registered. Please sign in instead.')),
+      });
 
-      fireEvent.click(screen.getByRole('radio', { name: 'Sign Up' }));
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'existing@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
+        target: { value: 'WrongPass123!' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+      expect(
+        await screen.findByText('Incorrect email or password. Please double-check and try again.'),
+      ).toBeInTheDocument();
+      expect(authValue.signUpWithEmail).toHaveBeenCalled();
+    });
+
+    it('rejects common blacklisted passwords and shows inline warning (AUTH-5)', async () => {
+      const { authValue } = renderAuthModal({
+        signInWithEmail: vi
+          .fn()
+          .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+      });
 
       fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
         target: { value: 'newuser@example.com' },
       });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
       fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
         target: { value: 'password123' },
       });
@@ -255,30 +363,39 @@ describe('Phase 8: Auth Redesign Screen', () => {
       expect(await screen.findByText(/Common \/ Insecure/i)).toBeInTheDocument();
       expect(screen.getByText(/This password is too common and easily guessed/i)).toBeInTheDocument();
 
-      // Attempting to submit blocked
-      fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+      // Attempting to create new account with blacklisted password blocked
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      await waitFor(() => {
+        expect(authValue.signInWithEmail).toHaveBeenCalled();
+      });
       expect(authValue.signUpWithEmail).not.toHaveBeenCalled();
     });
 
-    it('rejects passwords shorter than 8 characters on sign up (AUTH-5)', async () => {
-      const { authValue } = renderAuthModal();
-
-      fireEvent.click(screen.getByRole('radio', { name: 'Sign Up' }));
+    it('rejects passwords shorter than 8 characters on new account creation (AUTH-5)', async () => {
+      const { authValue } = renderAuthModal({
+        signInWithEmail: vi
+          .fn()
+          .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+      });
 
       fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
         target: { value: 'short@example.com' },
       });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
       fireEvent.change(screen.getByLabelText(/Password/i, { selector: 'input' }), {
         target: { value: 'pass1' },
       });
 
       expect(await screen.findByText(/Password must be at least 8 characters long/i)).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+      await waitFor(() => {
+        expect(authValue.signInWithEmail).toHaveBeenCalled();
+      });
       expect(authValue.signUpWithEmail).not.toHaveBeenCalled();
     });
 
-    it('renders full-width secondary button with Google mark and calls signInWithGoogle', async () => {
+    it('renders full-width neutral-bordered Continue with Google button and calls signInWithGoogle', async () => {
       const { authValue } = renderAuthModal();
 
       const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
@@ -297,6 +414,11 @@ describe('Phase 8: Auth Redesign Screen', () => {
     it('opens password reset section inline under the form when Forgot password is clicked', () => {
       renderAuthModal();
 
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'user@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
       expect(screen.queryByText('Enter your email to receive a password reset link:')).not.toBeInTheDocument();
 
       const forgotBtn = screen.getByRole('button', { name: /Forgot password\?/i });
@@ -309,7 +431,15 @@ describe('Phase 8: Auth Redesign Screen', () => {
     it('shows error toast when sending password reset with empty email', async () => {
       const { toastValue } = renderAuthModal();
 
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'user@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
       fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+
+      const resetInput = document.getElementById('resetEmailInput') as HTMLInputElement;
+      fireEvent.change(resetInput, { target: { value: '' } });
+
       const sendResetBtn = screen.getByRole('button', { name: /Send Reset Link/i });
       fireEvent.click(sendResetBtn);
 
@@ -324,9 +454,10 @@ describe('Phase 8: Auth Redesign Screen', () => {
     it('calls sendPasswordReset and triggers success toast upon successful reset', async () => {
       const { authValue, toastValue } = renderAuthModal();
 
-      fireEvent.change(screen.getByLabelText(/Email/i), {
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
         target: { value: 'forgot@example.com' },
       });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
       const sendResetBtn = screen.getByRole('button', { name: /Send Reset Link/i });
@@ -427,19 +558,36 @@ describe('Phase 8: Profile Redesign Screen', () => {
   });
 
   describe('3. Registration Metadata and Provider Read-Only Rows', () => {
-    it('displays email, provider, creation date and last sign in as read-only rows', () => {
-      renderProfileModal({ user: mockUserWithPassword });
+    it('displays email, provider, and formatted local dates as read-only rows', () => {
+      renderProfileModal({
+        user: {
+          ...mockUserWithPassword,
+          createdAt: 'Tue, 09 Dec 2025 10:00:00 GMT',
+          lastSignIn: 'Thu, 26 Nov 2026 09:40:00 GMT',
+        },
+      });
 
       expect(screen.getByText('Account Information')).toBeInTheDocument();
       expect(screen.getByText('password')).toBeInTheDocument();
-      expect(screen.getByText('2026-01-15')).toBeInTheDocument();
-      expect(screen.getByText('2026-11-02 22:30')).toBeInTheDocument();
+      expect(screen.queryByText('Click Edit to change')).not.toBeInTheDocument();
+      expect(document.getElementById('profileCreatedAt')?.textContent).not.toContain('GMT');
+      expect(document.getElementById('profileLastSignIn')?.textContent).not.toContain('GMT');
+      expect(screen.getByText('9 Dec 2025')).toBeInTheDocument();
+    });
+
+    it('formats YYYY-MM-DD and local timestamp strings cleanly', () => {
+      renderProfileModal({ user: mockUserWithPassword });
+
+      expect(screen.getByText('15 Jan 2026')).toBeInTheDocument();
+      expect(screen.getByText('2 Nov 2026, 10:30 PM')).toBeInTheDocument();
     });
   });
 
-  describe('4. Change Password Card', () => {
+  describe('4. Change Password & 2FA (Security Tab)', () => {
     it('shows No password set notice for Google-only users without password', () => {
       renderProfileModal({ user: mockUserGoogleOnly });
+
+      fireEvent.click(screen.getByRole('tab', { name: /Security/i }));
 
       expect(screen.getByText('No password set')).toBeInTheDocument();
       expect(screen.getByText(/Your account was created using Google Sign-In/i)).toBeInTheDocument();
@@ -448,6 +596,8 @@ describe('Phase 8: Profile Redesign Screen', () => {
 
     it('validates password minimum length and matching passwords', async () => {
       renderProfileModal({ user: mockUserWithPassword });
+
+      fireEvent.click(screen.getByRole('tab', { name: /Security/i }));
 
       const newPassInput = screen.getByLabelText(/^New Password/i);
       const confirmPassInput = screen.getByLabelText(/^Confirm Password/i);
@@ -469,6 +619,8 @@ describe('Phase 8: Profile Redesign Screen', () => {
 
     it('updates password and displays success message on matching valid input', async () => {
       const { authValue, toastValue } = renderProfileModal({ user: mockUserWithPassword });
+
+      fireEvent.click(screen.getByRole('tab', { name: /Security/i }));
 
       const newPassInput = screen.getByLabelText(/^New Password/i);
       const confirmPassInput = screen.getByLabelText(/^Confirm Password/i);
@@ -498,6 +650,8 @@ describe('Phase 8: Profile Redesign Screen', () => {
         },
       });
 
+      fireEvent.click(screen.getByRole('tab', { name: /Security/i }));
+
       const newPassInput = screen.getByLabelText(/^New Password/i);
       const confirmPassInput = screen.getByLabelText(/^Confirm Password/i);
 
@@ -520,6 +674,68 @@ describe('Phase 8: Profile Redesign Screen', () => {
         expect(updatePasswordMock).toHaveBeenCalledTimes(2);
         expect(toastValue.showToast).toHaveBeenCalledWith('Password updated successfully!', 'success');
       });
+    });
+
+    it('shows 2FA section with inline status badge next to the title', () => {
+      renderProfileModal({ user: mockUserWithPassword });
+
+      fireEvent.click(screen.getByRole('tab', { name: /Security/i }));
+
+      const title = screen.getByText('Two-Factor Authentication (2FA)');
+      const badge = document.getElementById('twoFactorStatusBadge');
+      expect(title).toBeInTheDocument();
+      expect(badge).toHaveTextContent('Disabled');
+      expect(badge?.parentElement).toContainElement(title);
+      expect(screen.getByRole('button', { name: /Set Up 2FA/i })).toBeInTheDocument();
+    });
+  });
+
+  describe('4b. Tabs & Preferences Tab', () => {
+    it('supports switching all 3 tabs and opening Manage Categories & toggling Weekly Email Digest', () => {
+      const { toastValue } = renderProfileModal({ user: mockUserWithPassword });
+
+      const accountTab = screen.getByRole('tab', { name: 'Account' });
+      const securityTab = screen.getByRole('tab', { name: 'Security' });
+      const prefsTab = screen.getByRole('tab', { name: 'Preferences' });
+
+      expect(accountTab).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'profile-panel-account');
+
+      fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' });
+      expect(securityTab).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(prefsTab);
+      expect(prefsTab).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('Categories')).toBeInTheDocument();
+      expect(screen.getByText('Weekly Email Digest')).toBeInTheDocument();
+
+      // Open Manage Categories
+      fireEvent.click(screen.getByRole('button', { name: /Manage Categories/i }));
+      expect(screen.getByText('Expense Categories')).toBeInTheDocument();
+
+      // Toggle Weekly Email Digest
+      const digestToggle = document.getElementById('weeklyDigestToggle') as HTMLInputElement;
+      expect(digestToggle).toBeInTheDocument();
+      fireEvent.click(digestToggle);
+      expect(toastValue.showToast).toHaveBeenCalledWith(
+        'Subscribed to weekly financial summary email digest.',
+        'info',
+      );
+    });
+
+    it('passes axe-core accessibility checks across all 3 ProfileModal tabs', async () => {
+      const { container } = renderProfileModal({ user: mockUserWithPassword });
+
+      let results = await axe.run(container);
+      expect(results.violations).toEqual([]);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Security' }));
+      results = await axe.run(container);
+      expect(results.violations).toEqual([]);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Preferences' }));
+      results = await axe.run(container);
+      expect(results.violations).toEqual([]);
     });
   });
 
@@ -610,17 +826,19 @@ describe('Phase 8: Profile Redesign Screen', () => {
       const { authValue } = renderAuthModal();
 
       const emailInput = screen.getByLabelText(/Email/i, { selector: 'input' });
-      const passwordInput = screen.getByLabelText(/Password/i, { selector: 'input' });
 
       emailInput.focus();
       expect(document.activeElement).toBe(emailInput);
       fireEvent.change(emailInput, { target: { value: 'keyuser@example.com' } });
 
+      const form = document.getElementById('authForm');
+      fireEvent.submit(form!);
+
+      const passwordInput = screen.getByLabelText(/Password/i, { selector: 'input' });
       passwordInput.focus();
       expect(document.activeElement).toBe(passwordInput);
       fireEvent.change(passwordInput, { target: { value: 'password123' } });
 
-      const form = document.getElementById('authForm');
       fireEvent.submit(form!);
 
       await waitFor(() => {
@@ -628,21 +846,22 @@ describe('Phase 8: Profile Redesign Screen', () => {
       });
     });
 
-    it('navigates SegmentedControl with keyboard arrows to switch to Sign Up and submits with Enter', async () => {
-      const { authValue } = renderAuthModal();
-
-      const segmentedControl = screen.getByRole('radiogroup');
-      fireEvent.keyDown(segmentedControl, { key: 'ArrowRight' });
-
-      expect(screen.getByRole('radio', { name: 'Sign Up' })).toHaveAttribute('aria-checked', 'true');
+    it('submits new email sign up via keyboard with Enter when no existing account matches', async () => {
+      const { authValue } = renderAuthModal({
+        signInWithEmail: vi
+          .fn()
+          .mockRejectedValue(new Error('Incorrect email or password. Please double-check and try again.')),
+      });
 
       const emailInput = screen.getByLabelText(/Email/i, { selector: 'input' });
-      const passwordInput = screen.getByLabelText(/Password/i, { selector: 'input' });
-
       fireEvent.change(emailInput, { target: { value: 'newkey@example.com' } });
-      fireEvent.change(passwordInput, { target: { value: 'securepass123' } });
 
       const form = document.getElementById('authForm');
+      fireEvent.submit(form!);
+
+      const passwordInput = screen.getByLabelText(/Password/i, { selector: 'input' });
+      fireEvent.change(passwordInput, { target: { value: 'securepass123' } });
+
       fireEvent.submit(form!);
 
       await waitFor(() => {
@@ -652,6 +871,11 @@ describe('Phase 8: Profile Redesign Screen', () => {
 
     it('keyboard path through inline password reset form', async () => {
       const { authValue, toastValue } = renderAuthModal();
+
+      fireEvent.change(screen.getByLabelText(/Email/i, { selector: 'input' }), {
+        target: { value: 'user@example.com' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
       const forgotBtn = screen.getByRole('button', { name: /Forgot password\?/i });
       forgotBtn.focus();
@@ -713,20 +937,21 @@ describe('Phase 8: Profile Redesign Screen', () => {
   });
 
   describe('7. Viewport Responsiveness (390px mobile & 1440px desktop)', () => {
-    it('applies responsive classes for mobile header strip and desktop split panel', () => {
+    it('applies responsive 50/50 split classes and max-w-[360px] form constraint', () => {
       renderAuthModal();
 
-      const brandPanel = document.getElementById('authWaveImg')?.parentElement;
+      const brandPanel = document.getElementById('authBrandPanel');
       expect(brandPanel).toBeInTheDocument();
-      // On mobile: w-full, border-b; on desktop (md): md:w-5/12, md:border-b-0, md:border-r
+      // On mobile: w-full, border-b; on desktop (md): md:w-1/2, md:border-b-0, md:border-r
       expect(brandPanel).toHaveClass('w-full');
-      expect(brandPanel).toHaveClass('md:w-5/12');
+      expect(brandPanel).toHaveClass('md:w-1/2');
       expect(brandPanel).toHaveClass('border-b');
       expect(brandPanel).toHaveClass('md:border-b-0');
       expect(brandPanel).toHaveClass('md:border-r');
 
-      const formArea = document.getElementById('authForm')?.closest('.md\\:w-7\\/12');
+      const formArea = document.getElementById('authForm')?.closest('.md\\:w-1\\/2');
       expect(formArea).toBeInTheDocument();
+      expect(document.getElementById('authForm')?.closest('.max-w-\\[360px\\]')).toBeInTheDocument();
     });
 
     it('profile modal dialog is responsive with max-width and scrollable container', () => {
@@ -735,9 +960,9 @@ describe('Phase 8: Profile Redesign Screen', () => {
       const modalDialog = document.getElementById('profileModal');
       expect(modalDialog).toHaveClass('fixed', 'inset-0', 'p-4', 'sm:p-6');
 
-      const modalPanel = modalDialog?.querySelector('.max-w-2xl');
+      const modalPanel = modalDialog?.querySelector('.max-w-xl');
       expect(modalPanel).toBeInTheDocument();
-      expect(modalPanel).toHaveClass('w-full', 'max-w-2xl', 'max-h-[90vh]');
+      expect(modalPanel).toHaveClass('w-full', 'max-w-xl', 'max-h-[90vh]');
     });
   });
 });

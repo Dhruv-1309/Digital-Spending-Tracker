@@ -31,14 +31,15 @@ export function Badge({
       category || (typeof children === 'string' ? children : '')
     );
     badgeStyle = {
-      backgroundColor: palette.tint,
-      color: palette.ink,
+      backgroundColor: palette.tokenTint,
+      color: palette.tokenInk,
+      border: '1px solid var(--cat-pill-border, transparent)',
       ...style,
     };
   } else if (variant === 'income') {
     badgeStyle = {
       backgroundColor: 'var(--income-tint)',
-      color: 'var(--income)',
+      color: 'var(--accent-link)',
       ...style,
     };
   } else if (variant === 'warning') {
@@ -50,13 +51,13 @@ export function Badge({
   } else if (variant === 'danger') {
     badgeStyle = {
       backgroundColor: 'var(--danger-tint)',
-      color: 'var(--danger)',
+      color: 'var(--danger-ink)',
       ...style,
     };
   } else if (variant === 'accent') {
     badgeStyle = {
       backgroundColor: 'var(--accent-tint)',
-      color: 'var(--accent)',
+      color: 'var(--accent-link)',
       ...style,
     };
   } else {
@@ -75,7 +76,7 @@ export function Badge({
       {...props}
     >
       {icon && <span className="inline-flex shrink-0">{icon}</span>}
-      <span>{children ?? category}</span>
+      <span className="min-w-0 truncate">{children ?? category}</span>
     </span>
   );
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { setupInMemoryPrisma, inMemoryDb } from './testDb.js';
@@ -91,7 +91,9 @@ describe('Autopay & Background Scheduler (BE-3.1 - BE-3.5)', () => {
   });
 
   it('returns upcoming agenda with days countdown (BE-3.4)', async () => {
+    vi.useFakeTimers();
     const refDate = new Date(2026, 10, 15); // Nov 15, 2026
+    vi.setSystemTime(refDate);
 
     await request(app)
       .post('/api/v1/autopay')
@@ -111,6 +113,9 @@ describe('Autopay & Background Scheduler (BE-3.1 - BE-3.5)', () => {
     expect(agendaRes.status).toBe(200);
     expect(agendaRes.body.length).toBe(1);
     expect(agendaRes.body[0].plan.name).toBe('Gym');
+    expect(agendaRes.body[0].daysRemaining).toBe(5);
+
+    vi.useRealTimers();
   });
 
   it('scheduled processDuePlans executes due plans and prevents duplicates (BE-3.2, BE-3.3)', async () => {

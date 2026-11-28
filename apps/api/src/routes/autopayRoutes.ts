@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { autopayService } from '../services/autopayService.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -7,6 +8,10 @@ import {
   UpdateAutopaySchema,
   AutopayQuerySchema,
 } from '@moneytracker/shared';
+
+const IdParamSchema = z.object({
+  id: z.string().uuid('Invalid autopay ID format'),
+});
 
 export const autopayRouter = Router();
 
@@ -57,7 +62,7 @@ autopayRouter.post(
 // PATCH /api/v1/autopay/:id
 autopayRouter.patch(
   '/:id',
-  validate({ body: UpdateAutopaySchema }),
+  validate({ params: IdParamSchema, body: UpdateAutopaySchema }),
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -74,7 +79,7 @@ autopayRouter.patch(
 );
 
 // DELETE /api/v1/autopay/:id
-autopayRouter.delete('/:id', async (req, res, next) => {
+autopayRouter.delete('/:id', validate({ params: IdParamSchema }), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     await autopayService.deleteAutopayPlan(req.user!.id, id);

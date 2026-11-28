@@ -1,4 +1,12 @@
-import { formatIndianGrouping } from '../ui/formatIndianGrouping';
+function formatInrPaise(amount: number): string {
+  if (!Number.isFinite(amount)) return '₹0.00';
+  const isNegative = amount < 0;
+  const formatted = Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${isNegative ? '-' : ''}₹${formatted}`;
+}
 
 /**
  * Pure insight functions for Analytics charts (SPEC Section 6, Task item 3 & 8)
@@ -32,7 +40,7 @@ export function getDailyExpensesInsight(dailyData: {
   const maxDay = dailyData.labels[maxIdx];
   const share = ((maxAmount / total) * 100).toFixed(1);
 
-  return `Highest single-day spending was ₹${formatIndianGrouping(maxAmount)} on ${maxDay} (${share}% of period expenses).`;
+  return `Highest single-day spending was ${formatInrPaise(maxAmount)} on ${maxDay} (${share}% of period expenses).`;
 }
 
 /**
@@ -62,7 +70,7 @@ export function getCategoryExpensesInsight(categoryData: {
   const topAmount = categoryData.amounts[maxIdx];
   const share = ((topAmount / total) * 100).toFixed(1);
 
-  return `Top category is ${topCategory} at ₹${formatIndianGrouping(topAmount)} (${share}% of total expenses).`;
+  return `Top category is ${topCategory} at ${formatInrPaise(topAmount)} (${share}% of total expenses).`;
 }
 
 /**
@@ -78,7 +86,7 @@ export function getForecastInsight(forecast: {
     return 'Add expense transactions to generate 7-day spending forecasts and trends.';
   }
 
-  return `Projected 7-day spending is ₹${formatIndianGrouping(forecast.totalForecast)} (₹${formatIndianGrouping(Math.round(forecast.smaValue))}/day) with ${forecast.confidence} confidence.`;
+  return `Projected 7-day spending is ${formatInrPaise(forecast.totalForecast)} (${formatInrPaise(forecast.smaValue)}/day) with ${forecast.confidence} confidence.`;
 }
 
 /**
@@ -121,5 +129,5 @@ export function getWeekdayExpensesInsight(dayOfWeekData: {
     ? `Consider budgeting more carefully on ${dayOfWeekData.maxDay}s.`
     : 'Your spending is relatively balanced across the week.';
 
-  return `You tend to spend most on ${dayOfWeekData.maxDay}s (₹${dayOfWeekData.maxAmount.toLocaleString('en-IN')}) and least on ${dayOfWeekData.minDay}s (₹${dayOfWeekData.minAmount.toLocaleString('en-IN')}). ${advice}`;
+  return `You tend to spend most on ${dayOfWeekData.maxDay}s (${formatInrPaise(dayOfWeekData.maxAmount)}) and least on ${dayOfWeekData.minDay}s (${formatInrPaise(dayOfWeekData.minAmount)}). ${advice}`;
 }

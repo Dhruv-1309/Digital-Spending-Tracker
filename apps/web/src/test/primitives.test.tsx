@@ -469,6 +469,46 @@ describe('Redesigned UI Primitives (Phase 2)', () => {
       fireEvent.keyDown(optUtilities, { key: 'Enter' });
       expect(handleChange).toHaveBeenCalledWith('utilities');
     });
+
+    it('closes an open Dropdown when clicking another Dropdown trigger or tabbing outside', () => {
+      renderWithMotion(
+        <div>
+          <Dropdown
+            id="first-dd"
+            label="First"
+            value="groceries"
+            onChange={vi.fn()}
+            options={options}
+          />
+          <Dropdown
+            id="second-dd"
+            label="Second"
+            value="utilities"
+            onChange={vi.fn()}
+            options={options}
+          />
+          <button type="button">Outside Button</button>
+        </div>
+      );
+
+      const firstTrigger = screen.getByRole('combobox', { name: /First/i });
+      const secondTrigger = screen.getByRole('combobox', { name: /Second/i });
+      const outsideBtn = screen.getByRole('button', { name: 'Outside Button' });
+
+      fireEvent.click(firstTrigger);
+      expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+      expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
+
+      // Clicking second trigger closes first and opens second (no stopPropagation trap)
+      fireEvent.pointerDown(secondTrigger);
+      fireEvent.click(secondTrigger);
+      expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+      expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
+
+      // Moving focus outside closes second
+      fireEvent.focusIn(outsideBtn);
+      expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   /* ==========================================================================
@@ -541,6 +581,42 @@ describe('Redesigned UI Primitives (Phase 2)', () => {
       fireEvent.keyDown(trigger, { key: 'Escape' });
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       expect(document.activeElement).toBe(trigger);
+    });
+
+    it('renders exact weeks without Clear button and syncs view to selected month', () => {
+      const { rerender } = renderWithMotion(
+        <DatePicker
+          value="2026-11-15"
+          onChange={vi.fn()}
+        />
+      );
+
+      const trigger = screen.getByRole('button', { name: /Nov 15, 2026/i });
+      fireEvent.click(trigger);
+
+      expect(screen.getByText('November 2026')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+
+      // Nov 2026 has 30 days starting Sunday (5 rows = 35 cells, no out-of-month day buttons)
+      const dialog = screen.getByRole('dialog', { name: 'Calendar' });
+      const dayButtons = dialog.querySelectorAll('button[aria-pressed]');
+      expect(dayButtons).toHaveLength(30);
+      expect(screen.getByRole('button', { name: /Nov 15, 2026/i, pressed: true })).toHaveClass('bg-accent', 'tabular-nums');
+
+      // Switch month to October, close, then reopen: should re-sync to selected November month
+      fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+      expect(screen.getByText('October 2026')).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+      rerender(
+        <LazyMotion features={domAnimation}>
+          <DatePicker value="2026-09-10" onChange={vi.fn()} />
+        </LazyMotion>
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Sep 10, 2026/i }));
+      expect(screen.getByText('September 2026')).toBeInTheDocument();
     });
   });
 

@@ -1,4 +1,5 @@
 import type { AutopayPlan } from '../../types';
+import type { UpcomingAutopayItem } from '../../lib/autopay';
 import { getDaySuffix, formatCalendarDate } from '../../lib/formatters';
 
 export interface NextDeductionInfo {
@@ -6,6 +7,7 @@ export interface NextDeductionInfo {
   dueDateStr: string;
   formattedDue: string;
   dayLabel: string;
+  frequencyLabel: string;
   daysRemaining: number;
 }
 
@@ -55,14 +57,46 @@ export function getNextDeductionDate(
   const daysRemaining = Math.max(0, Math.round((dueMidnight.getTime() - refMidnight.getTime()) / oneDayMs));
 
   const dayLabel = plan.day === 31 ? 'Last day' : `the ${plan.day}${getDaySuffix(plan.day)}`;
+  const frequencyLabel = plan.day === 31
+    ? 'Monthly · Last day'
+    : `Monthly · ${plan.day}${getDaySuffix(plan.day)}`;
 
   return {
     date,
     dueDateStr,
     formattedDue,
     dayLabel,
+    frequencyLabel,
     daysRemaining,
   };
+}
+
+/**
+ * Returns active autopay plans whose next scheduled occurrence falls within
+ * the upcoming N days (default 30 days), spanning month boundaries cleanly.
+ */
+export function getUpcomingAutopaysInWindow(
+  autopays: AutopayPlan[],
+  refDate: Date = new Date(),
+  windowDays = 30,
+): UpcomingAutopayItem<AutopayPlan>[] {
+  const upcoming: UpcomingAutopayItem<AutopayPlan>[] = [];
+
+  for (const autopay of autopays) {
+    if (autopay.active === false) continue;
+    const next = getNextDeductionDate(autopay, refDate);
+    if (next.daysRemaining <= windowDays) {
+      upcoming.push({
+        autopay,
+        dueDateStr: next.dueDateStr,
+        daysRemaining: next.daysRemaining,
+        formattedDue: next.formattedDue,
+      });
+    }
+  }
+
+  upcoming.sort((a, b) => a.daysRemaining - b.daysRemaining);
+  return upcoming;
 }
 
 /**

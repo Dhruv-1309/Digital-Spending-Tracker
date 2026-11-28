@@ -35,6 +35,7 @@ authRouter.post('/register', signupRateLimiter, async (req, res, next) => {
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            signal: AbortSignal.timeout(5000),
             body: new URLSearchParams({
               secret: turnstileSecret,
               response: String(turnstileToken),
@@ -42,6 +43,14 @@ authRouter.post('/register', signupRateLimiter, async (req, res, next) => {
             }),
           },
         );
+
+        if (!verifyRes.ok) {
+          throw new AppError(
+            502,
+            'CAPTCHA_ERROR',
+            'Unable to verify security challenge at this time. Please try again.',
+          );
+        }
 
         const verifyData = (await verifyRes.json()) as { success: boolean };
         if (!verifyData.success) {

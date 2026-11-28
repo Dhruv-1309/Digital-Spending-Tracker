@@ -28,6 +28,7 @@ export const EASING = {
   standard: [0.2, 0, 0, 1] as const,
   out: [0.16, 1, 0.3, 1] as const,      // Entrances
   in: [0.4, 0, 1, 1] as const,          // Exits
+  drawer: [0.32, 0.72, 0, 1] as const,  // Smooth iOS/sheet drawer curve (emil-design-eng)
 } as const;
 
 // CSS cubic-bezier string representations
@@ -35,6 +36,7 @@ export const EASING_CSS = {
   standard: 'cubic-bezier(0.2, 0, 0, 1)',
   out: 'cubic-bezier(0.16, 1, 0.3, 1)',
   in: 'cubic-bezier(0.4, 0, 1, 1)',
+  drawer: 'cubic-bezier(0.32, 0.72, 0, 1)',
 } as const;
 
 /**

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { userRepository } from '../repositories/userRepository.js';
-import { deleteFirebaseUser } from '../services/firebaseAuth.js';
+import { deleteFirebaseUser, revokeFirebaseUserTokens } from '../services/firebaseAuth.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { UpdateProfileSchema } from '@moneytracker/shared';
@@ -51,11 +51,25 @@ userRouter.patch(
   },
 );
 
+// POST /api/v1/me/revoke-sessions (invalidate existing refresh tokens after password change)
+userRouter.post(
+  '/me/revoke-sessions',
+  authMiddleware({ checkRevoked: true }),
+  async (req, res, next) => {
+    try {
+      const revoked = await revokeFirebaseUserTokens(req.user!.firebaseUid);
+      res.status(200).json({ revoked });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // DELETE /api/v1/me (BE-1.4, SEC-1, SEC-5, SEC-10)
 userRouter.delete(
   '/me',
-  accountDeletionRateLimiter,
   authMiddleware({ checkRevoked: true }),
+  accountDeletionRateLimiter,
   async (req, res, next) => {
     try {
       const user = req.user!;

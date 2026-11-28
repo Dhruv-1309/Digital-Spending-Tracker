@@ -161,6 +161,8 @@ export const COMMON_PASSWORDS: ReadonlySet<string> = new Set([
   'welcome123',
   'moneytracker',
   'moneytracker123',
+  'pocketlog',
+  'pocketlog123',
   'letmein',
   'letmein123',
   'iloveyou',

@@ -15,13 +15,15 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthenticatedUserContext;
+      userRevocationChecked?: boolean;
     }
   }
 }
 
 export function authMiddleware(options: { checkRevoked?: boolean } = {}) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    if (req.user) {
+    // Only reuse an existing req.user if revocation wasn't newly requested
+    if (req.user && (!options.checkRevoked || req.userRevocationChecked)) {
       next();
       return;
     }
@@ -38,7 +40,17 @@ export function authMiddleware(options: { checkRevoked?: boolean } = {}) {
     let verified;
     try {
       verified = await verifyFirebaseIdToken(token, options.checkRevoked);
-    } catch (_err) {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message === 'SESSION_EXPIRED') {
+        next(
+          new AppError(
+            401,
+            'SESSION_EXPIRED',
+            'Your session expired after 15 days. Please sign in again.',
+          ),
+        );
+        return;
+      }
       next(new AppError(401, 'UNAUTHORIZED', 'Your session has expired. Please sign in again.'));
       return;
     }
@@ -64,6 +76,7 @@ export function authMiddleware(options: { checkRevoked?: boolean } = {}) {
         email: user.email,
         displayName: user.displayName,
       };
+      req.userRevocationChecked = Boolean(options.checkRevoked);
 
       next();
     } catch (dbErr) {

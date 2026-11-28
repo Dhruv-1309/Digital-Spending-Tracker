@@ -206,7 +206,7 @@ describe('RecurringSuggestionsCard (DIFF-3)', () => {
     renderComponent(historyWithPriceIncrease, [existingAutopay]);
 
     expect(screen.getByText(/Price Changes Detected/i)).toBeInTheDocument();
-    expect(screen.getByText(/Spotify/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Spotify/i)[0]).toBeInTheDocument();
     expect(screen.getByText(/Registered at ₹119, but recent charge was/i)).toBeInTheDocument();
 
     const updateBtn = screen.getByRole('button', { name: /Update Plan to ₹149/i });

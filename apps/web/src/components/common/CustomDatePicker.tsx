@@ -52,9 +52,11 @@ export function CustomDatePicker({
     setIsOpen(false);
   }, []);
 
-  // Close on outside click
+  // Close on outside click (capture-phase pointerdown + click) or tabbing out
   useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
+    if (!isOpen) return;
+
+    const handleOutsidePointer = (event: Event) => {
       if (
         wrapperRef.current &&
         !wrapperRef.current.contains(event.target as Node)
@@ -63,11 +65,22 @@ export function CustomDatePicker({
       }
     };
 
-    if (isOpen) {
-      document.addEventListener('click', handleOutsideClick);
-    }
+    const handleFocusIn = (event: FocusEvent) => {
+      if (
+        wrapperRef.current &&
+        !wrapperRef.current.contains(event.target as Node)
+      ) {
+        closeDropdown();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointer, { capture: true });
+    document.addEventListener('click', handleOutsidePointer, { capture: true });
+    document.addEventListener('focusin', handleFocusIn);
     return () => {
-      document.removeEventListener('click', handleOutsideClick);
+      document.removeEventListener('pointerdown', handleOutsidePointer, { capture: true });
+      document.removeEventListener('click', handleOutsidePointer, { capture: true });
+      document.removeEventListener('focusin', handleFocusIn);
     };
   }, [isOpen, closeDropdown]);
 
@@ -89,7 +102,6 @@ export function CustomDatePicker({
   }, [isOpen, closeDropdown]);
 
   const handleToggle = (e: React.MouseEvent | React.KeyboardEvent) => {
-    e.stopPropagation();
     if ('key' in e && e.key !== 'Enter' && e.key !== ' ') return;
     if ('key' in e) e.preventDefault();
 

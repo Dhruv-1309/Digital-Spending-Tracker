@@ -123,5 +123,39 @@ describe('zod validation schemas', () => {
       expect(CreateAutopaySchema.safeParse({ ...base, category: 'c'.repeat(50) }).success).toBe(true);
       expect(CreateAutopaySchema.safeParse({ ...base, category: 'c'.repeat(51) }).success).toBe(false);
     });
+
+    it('rejects extreme financial amounts (1e20, NaN, negative) and out-of-range dates', () => {
+      expect(
+        CreateTransactionSchema.safeParse({
+          type: 'expense',
+          amountPaise: 1e20,
+          category: 'Food',
+          date: '2026-10-15',
+        }).success,
+      ).toBe(false);
+
+      expect(
+        CreateTransactionSchema.safeParse({
+          type: 'expense',
+          amountPaise: 1000,
+          category: 'Food',
+          date: '9999-12-31',
+        }).success,
+      ).toBe(false);
+
+      expect(
+        BudgetGoalSchema.safeParse({
+          monthlyExpenseLimitPaise: 1e20,
+          thresholdPercent: 80,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        BudgetGoalSchema.safeParse({
+          monthlyExpenseLimitPaise: -100,
+          thresholdPercent: 80,
+        }).success,
+      ).toBe(false);
+    });
   });
 });

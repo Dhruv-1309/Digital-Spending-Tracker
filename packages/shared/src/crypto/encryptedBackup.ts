@@ -176,12 +176,21 @@ export async function decryptBackup(
     envelope = input;
   }
 
-  // Validate envelope metadata
+  // Validate envelope metadata strictly (prevent KDF downgrade or iteration-DoS attacks)
   if (
     !envelope ||
+    typeof envelope !== 'object' ||
     envelope.version !== 1 ||
     envelope.algorithm !== 'AES-GCM' ||
     envelope.kdf !== 'PBKDF2' ||
+    envelope.hash !== 'SHA-256' ||
+    typeof envelope.iterations !== 'number' ||
+    !Number.isInteger(envelope.iterations) ||
+    envelope.iterations < PBKDF2_ITERATIONS ||
+    envelope.iterations > 1_000_000 ||
+    typeof envelope.salt !== 'string' ||
+    typeof envelope.iv !== 'string' ||
+    typeof envelope.ciphertext !== 'string' ||
     !envelope.salt ||
     !envelope.iv ||
     !envelope.ciphertext
@@ -189,12 +198,27 @@ export async function decryptBackup(
     throw new Error('Unsupported or corrupted encrypted backup envelope.');
   }
 
+  let salt: Uint8Array;
+  let iv: Uint8Array;
+  let ciphertext: Uint8Array;
   try {
-    const salt = base64ToUint8Array(envelope.salt);
-    const iv = base64ToUint8Array(envelope.iv);
-    const ciphertext = base64ToUint8Array(envelope.ciphertext);
+    salt = base64ToUint8Array(envelope.salt);
+    iv = base64ToUint8Array(envelope.iv);
+    ciphertext = base64ToUint8Array(envelope.ciphertext);
+  } catch {
+    throw new Error('Unsupported or corrupted encrypted backup envelope.');
+  }
 
-    const key = await deriveKey(passphrase, salt, envelope.iterations || PBKDF2_ITERATIONS);
+  if (
+    salt.byteLength !== SALT_LENGTH_BYTES ||
+    iv.byteLength !== IV_LENGTH_BYTES ||
+    ciphertext.byteLength < 16
+  ) {
+    throw new Error('Unsupported or corrupted encrypted backup envelope.');
+  }
+
+  try {
+    const key = await deriveKey(passphrase, salt, envelope.iterations);
     const subtle = getSubtleCrypto();
 
     const decryptedBuffer = await subtle.decrypt(

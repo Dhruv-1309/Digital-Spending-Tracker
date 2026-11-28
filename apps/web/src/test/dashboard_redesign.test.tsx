@@ -335,7 +335,7 @@ describe('Phase 4: Dashboard Redesign (SPEC Section 3, 4, 5 & 6)', () => {
       // Screen reader data table
       const srTable = screen.getByRole('table', { hidden: true });
       expect(srTable).toBeInTheDocument();
-      expect(screen.getByText('Weekly Activity Summary', { selector: 'h4' })).toBeInTheDocument();
+      expect(screen.getByText('Weekly Activity Summary', { selector: 'h3' })).toBeInTheDocument();
     });
   });
 

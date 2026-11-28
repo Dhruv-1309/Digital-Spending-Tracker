@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { categoryRepository } from '../repositories/categoryRepository.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -8,6 +9,14 @@ import {
   RenameCategoryByNameSchema,
   DeleteCategoryByNameSchema,
 } from '@moneytracker/shared';
+
+const IdParamSchema = z.object({
+  id: z.string().uuid('Invalid category ID format'),
+});
+
+const DeleteCategoryQuerySchema = z.object({
+  reassignTo: z.string().trim().min(1).max(50).optional(),
+});
 
 export const categoryRouter = Router();
 
@@ -80,7 +89,7 @@ categoryRouter.post(
 // PATCH /api/v1/categories/:id (CORE-19: Rename category across all transactions & autopays)
 categoryRouter.patch(
   '/:id',
-  validate({ body: RenameCategorySchema }),
+  validate({ params: IdParamSchema, body: RenameCategorySchema }),
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -97,13 +106,18 @@ categoryRouter.patch(
 );
 
 // DELETE /api/v1/categories/:id (BE-2.3 & CORE-19: with optional reassignTo query or body)
-categoryRouter.delete('/:id', async (req, res, next) => {
-  try {
-    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const reassignTo = (req.query.reassignTo as string) || req.body?.reassignTo;
-    const result = await categoryRepository.deleteCategory(req.user!.id, id, reassignTo);
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-});
+categoryRouter.delete(
+  '/:id',
+  validate({ params: IdParamSchema, query: DeleteCategoryQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const bodyReassign = typeof req.body?.reassignTo === 'string' ? req.body.reassignTo.trim().slice(0, 50) : undefined;
+      const reassignTo = (req.query.reassignTo as string) || bodyReassign;
+      const result = await categoryRepository.deleteCategory(req.user!.id, id, reassignTo);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);

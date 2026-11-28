@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Card, Button, Badge } from '../ui';
 import {
-  SparklesIcon,
+  CalculatorIcon,
   TrendingUpIcon,
   TrendingDownIcon,
   HourglassIcon,
@@ -12,8 +12,17 @@ import {
   type CalculationBreakdown,
   type MonthEndProjectionResult,
 } from '@moneytracker/shared';
-import { formatCurrency } from '../../lib/formatters';
 import { CalculationBreakdownModal } from './CalculationBreakdownModal';
+
+function formatInrPaise(amount: number): string {
+  if (!Number.isFinite(amount)) return '₹0.00';
+  const isNegative = amount < 0;
+  const formatted = Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${isNegative ? '-' : ''}₹${formatted}`;
+}
 
 export interface ExplainableInsightsCardProps {
   transactions: Array<{
@@ -62,58 +71,56 @@ export function ExplainableInsightsCard({
     <>
       <Card
         data-testid="explainable-insights-card"
-        className={`p-5 sm:p-6 bg-surface border border-line rounded-2xl shadow-1 space-y-5 ${className}`}
+        className={`p-5 sm:p-6 bg-surface border border-line rounded-card shadow-1 space-y-5 ${className}`}
         role="region"
         aria-labelledby="explainableInsightsTitle"
       >
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-line">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-accent-tint text-accent flex items-center justify-center shrink-0">
-              <SparklesIcon size={16} />
-            </div>
-            <div>
-              <h3
-                id="explainableInsightsTitle"
-                className="font-display font-semibold text-base sm:text-lg text-ink flex items-center gap-2"
-              >
-                <span>Explainable Insights & Month-End Projection</span>
-                <Badge variant="accent" className="text-xs">
-                  DIFF-4
-                </Badge>
-              </h3>
-              <p className="text-xs text-ink-3">
-                Calculated transparently from your data. Click &ldquo;Show calculation&rdquo; on any statement to see the math.
-              </p>
-            </div>
+        <div className="flex items-center gap-2.5 pb-3 border-b border-line">
+          <div className="w-8 h-8 rounded-full bg-accent-tint text-[var(--accent-link)] flex items-center justify-center shrink-0 border border-accent/20">
+            <CalculatorIcon size={16} aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h2
+              id="explainableInsightsTitle"
+              className="font-display font-semibold text-base sm:text-lg text-ink text-balance"
+            >
+              Explainable Insights & Month-End Projection
+            </h2>
+            <p className="text-xs text-ink-2 mt-0.5">
+              Calculated from your transactions. Click &ldquo;Show calculation&rdquo; to inspect the formula and steps.
+            </p>
           </div>
         </div>
 
         {/* 1. Month-End Spending Projection Block */}
-        <div className="p-4 rounded-xl bg-canvas border border-line flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-ink uppercase tracking-wider">
+        <div
+          className={`flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            categoryVariances.length > 0 ? 'pb-5 border-b border-line' : ''
+          }`}
+        >
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-ink-2 uppercase tracking-wider">
                 Month-End Projected Spend
               </span>
               {getProjectionStatusBadge(projection.status)}
             </div>
 
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <span
                 data-testid="projected-total-amount"
                 className="font-display font-semibold text-2xl sm:text-3xl text-ink tabular-nums"
               >
-                {formatCurrency(projection.projectedTotal)}
+                {formatInrPaise(projection.projectedTotal)}
               </span>
-              <span className="text-xs text-ink-3">
-                at current pace of {formatCurrency(projection.dailyPace)}/day
+              <span className="text-xs text-ink-2 tabular-nums">
+                at {formatInrPaise(projection.dailyPace)}/day pace
+                {projection.monthlyLimit > 0
+                  ? ` · Budget ${formatInrPaise(projection.monthlyLimit)}`
+                  : ''}
               </span>
             </div>
-
-            <p className="text-xs text-ink-2 leading-relaxed">
-              {projection.insightText}
-            </p>
           </div>
 
           <div className="shrink-0 self-start md:self-auto">
@@ -122,7 +129,7 @@ export function ExplainableInsightsCard({
               variant="secondary"
               size="md"
               onClick={() => setActiveBreakdown(projection.breakdown)}
-              icon={<InfoIcon size={14} />}
+              icon={<InfoIcon size={14} aria-hidden="true" />}
               aria-label="Show calculation for month-end projection"
             >
               Show calculation
@@ -134,30 +141,25 @@ export function ExplainableInsightsCard({
         {categoryVariances.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-ink-2 uppercase tracking-wider">
-              <HourglassIcon size={14} />
+              <HourglassIcon size={14} aria-hidden="true" />
               <span>Category Trends vs 3-Month Average</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
               {categoryVariances.slice(0, 4).map((cat) => (
                 <div
                   key={cat.category}
                   data-testid={`category-insight-${cat.category}`}
-                  className="p-3.5 rounded-xl bg-surface border border-line flex flex-col justify-between gap-2.5 shadow-1"
+                  className="pt-3 border-t border-line flex flex-col justify-between gap-2 min-w-0"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-sans font-semibold text-sm text-ink truncate">
-                          {cat.category}
-                        </span>
-                        <Badge category={cat.category} className="text-[10px]">
-                          {cat.category}
-                        </Badge>
-                      </div>
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <Badge category={cat.category} className="max-w-full truncate">
+                        {cat.category}
+                      </Badge>
 
                       <span
-                        className={`inline-flex items-center gap-1 text-xs font-semibold tabular-nums ${
+                        className={`inline-flex items-center gap-1 text-xs font-semibold tabular-nums shrink-0 ${
                           cat.direction === 'above'
                             ? 'text-danger'
                             : cat.direction === 'below'
@@ -166,9 +168,9 @@ export function ExplainableInsightsCard({
                         }`}
                       >
                         {cat.direction === 'above' ? (
-                          <TrendingUpIcon size={13} />
+                          <TrendingUpIcon size={13} aria-hidden="true" />
                         ) : cat.direction === 'below' ? (
-                          <TrendingDownIcon size={13} />
+                          <TrendingDownIcon size={13} aria-hidden="true" />
                         ) : null}
                         <span>
                           {cat.percentChange > 0 ? '+' : ''}
@@ -177,20 +179,20 @@ export function ExplainableInsightsCard({
                       </span>
                     </div>
 
-                    <p className="text-xs text-ink-2 leading-relaxed">
+                    <p className="text-xs text-ink-2 leading-relaxed text-pretty">
                       {cat.insightText}
                     </p>
                   </div>
 
-                  <div className="pt-2 border-t border-line/60 flex justify-end">
+                  <div className="flex justify-end">
                     <button
                       type="button"
                       data-testid={`show-calc-${cat.category}`}
                       onClick={() => setActiveBreakdown(cat.breakdown)}
-                      className="text-xs text-accent hover:underline font-medium flex items-center gap-1"
+                      className="text-xs text-[var(--accent-link)] hover:underline font-medium inline-flex items-center gap-1 py-1 px-1.5 -mr-1.5 rounded-chip focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       title={`Show calculation for ${cat.category}`}
                     >
-                      <InfoIcon size={12} />
+                      <InfoIcon size={12} aria-hidden="true" />
                       <span>Show calculation</span>
                     </button>
                   </div>

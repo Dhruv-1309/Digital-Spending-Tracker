@@ -16,13 +16,14 @@ export const DateStringSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
   .refine((val) => {
     const [y, m, d] = val.split('-').map(Number);
+    if (y < 1970 || y > 2100) return false;
     const date = new Date(Date.UTC(y, m - 1, d));
     return (
       date.getUTCFullYear() === y &&
       date.getUTCMonth() === m - 1 &&
       date.getUTCDate() === d
     );
-  }, 'Date must be a valid calendar date');
+  }, 'Date must be a valid calendar date between 1970 and 2100');
 
 export const CreateTransactionSchema = z.object({
   id: z.string().uuid().optional(),
@@ -59,7 +60,11 @@ export const ImportRowSchema = z.object({
   date: DateStringSchema,
   type: TxnTypeEnum,
   category: z.string().trim().min(1, 'Category is required').max(50, 'Category cannot exceed 50 characters'),
-  amountPaise: z.number().int().positive(),
+  amountPaise: z
+    .number()
+    .int()
+    .positive('Amount in paise must be a positive integer')
+    .max(1_000_000_000, 'Amount cannot exceed ₹1 Crore'),
   paymentMethod: PayMethodEnum,
   description: z.string().trim().max(255, 'Description cannot exceed 255 characters').default(''),
 });

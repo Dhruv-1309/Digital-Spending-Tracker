@@ -145,13 +145,14 @@ function renderWithProviders(
 describe('Feature Components', () => {
   it('AppLayout renders AuthModal when no user is authenticated', () => {
     renderWithProviders(<AppLayout />, null);
-    expect(screen.getByText('Sign in with email')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Continue$/i })).toBeInTheDocument();
   });
 
   it('AppLayout renders Header and current tab when user is authenticated', () => {
     renderWithProviders(<AppLayout />, mockUser, { currentTab: 'dashboard' });
     expect(screen.getByText('test@example.com')).toBeInTheDocument();
-    expect(screen.getByText('MoneyTracker')).toBeInTheDocument();
+    expect(screen.getByText('PocketLog')).toBeInTheDocument();
     expect(screen.getAllByText('Dashboard').length).toBeGreaterThan(0);
   });
 
@@ -171,7 +172,7 @@ describe('Feature Components', () => {
     expect(screen.getByRole('heading', { name: /Add Recurring Plan/i })).toBeInTheDocument();
     expect(screen.getByText('Your Recurring Plans')).toBeInTheDocument();
     expect(screen.getAllByText('Netflix').length).toBeGreaterThan(0);
-    expect(screen.getByText('Upcoming This Month')).toBeInTheDocument();
+    expect(screen.getByText('Upcoming (Next 30 Days)')).toBeInTheDocument();
   });
 
   it('AnalyticsTab renders preset buttons and summary cards', () => {

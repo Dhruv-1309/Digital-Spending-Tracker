@@ -16,7 +16,7 @@ export function AccessibilityPage({ onBack }: AccessibilityPageProps) {
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-ink">1. Our Commitment</h2>
         <p>
-          MoneyTracker is designed and engineered to ensure that digital financial management is usable by everyone,
+          PocketLog is designed and engineered to ensure that digital financial management is usable by everyone,
           including individuals with visual, auditory, motor, or cognitive disabilities.
           We continually evaluate and enhance our user interfaces against the <strong>Web Content Accessibility Guidelines (WCAG) 2.1 Level AA</strong> standard.
         </p>
@@ -27,7 +27,7 @@ export function AccessibilityPage({ onBack }: AccessibilityPageProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <div className="p-3.5 rounded-card border border-line bg-surface-2/50 space-y-1">
             <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-              <CheckIcon size={14} className="text-positive" /> Full Keyboard Navigability
+              <CheckIcon size={14} className="text-income" /> Full Keyboard Navigability
             </span>
             <p className="text-xs text-ink-3">
               All interactive controls, modals, tabs, dropdowns, and forms can be operated using standard keyboard navigation (<kbd className="px-1 py-0.5 bg-surface border border-line rounded text-[10px]">Tab</kbd>, <kbd className="px-1 py-0.5 bg-surface border border-line rounded text-[10px]">Enter</kbd>, <kbd className="px-1 py-0.5 bg-surface border border-line rounded text-[10px]">Space</kbd>, <kbd className="px-1 py-0.5 bg-surface border border-line rounded text-[10px]">Esc</kbd>).
@@ -36,7 +36,7 @@ export function AccessibilityPage({ onBack }: AccessibilityPageProps) {
 
           <div className="p-3.5 rounded-card border border-line bg-surface-2/50 space-y-1">
             <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-              <CheckIcon size={14} className="text-positive" /> Focus Management & Rings
+              <CheckIcon size={14} className="text-income" /> Focus Management & Rings
             </span>
             <p className="text-xs text-ink-3">
               High-visibility focus rings (<code className="text-[11px]">focus-visible:ring-2</code>) highlight active elements. Focus is trapped cleanly in modal dialogs and returned upon dismissal.
@@ -45,7 +45,7 @@ export function AccessibilityPage({ onBack }: AccessibilityPageProps) {
 
           <div className="p-3.5 rounded-card border border-line bg-surface-2/50 space-y-1">
             <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-              <CheckIcon size={14} className="text-positive" /> Color Contrast & Typography
+              <CheckIcon size={14} className="text-income" /> Color Contrast & Typography
             </span>
             <p className="text-xs text-ink-3">
               Color palettes satisfy minimum contrast ratios of 4.5:1 for body copy and 3:1 for large display text and interface borders in both light and dark themes.
@@ -54,7 +54,7 @@ export function AccessibilityPage({ onBack }: AccessibilityPageProps) {
 
           <div className="p-3.5 rounded-card border border-line bg-surface-2/50 space-y-1">
             <span className="text-xs font-semibold text-ink flex items-center gap-1.5">
-              <CheckIcon size={14} className="text-positive" /> Screen Reader Compatibility
+              <CheckIcon size={14} className="text-income" /> Screen Reader Compatibility
             </span>
             <p className="text-xs text-ink-3">
               Semantic HTML5 landmark regions (<code className="text-[11px]">&lt;header&gt;</code>, <code className="text-[11px]">&lt;main&gt;</code>, <code className="text-[11px]">&lt;nav&gt;</code>), explicit ARIA live announcements for toasts, and descriptive form labels support NVDA, JAWS, VoiceOver, and TalkBack.
@@ -77,11 +77,11 @@ export function AccessibilityPage({ onBack }: AccessibilityPageProps) {
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-ink">4. Feedback & Support</h2>
         <p>
-          We welcome feedback on the accessibility of MoneyTracker. If you encounter any barriers or have suggestions for improvement, please contact our engineering team:
+          We welcome feedback on the accessibility of PocketLog. If you encounter any barriers or have suggestions for improvement, please contact our engineering team:
         </p>
         <div className="p-3.5 rounded-card border border-line bg-surface-2/40 text-xs text-ink-2 space-y-1">
-          <p><strong>Email:</strong> accessibility@moneytracker.app</p>
-          <p><strong>GitHub Issues:</strong> https://github.com/moneytracker/moneytracker/issues</p>
+          <p><strong>Email:</strong> accessibility@pocketlog.app</p>
+          <p><strong>GitHub Issues:</strong> https://github.com/pocketlog/pocketlog/issues</p>
           <p className="text-ink-3 pt-1">We aim to respond to accessibility inquiries within 3 business days.</p>
         </div>
       </section>

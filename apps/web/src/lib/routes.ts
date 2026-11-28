@@ -16,6 +16,24 @@ export function isValidNavTab(tab: string): tab is NavTab {
 }
 
 /**
+ * Strict relative-path-only redirect validator (prevents Open Redirect via //evil.com, /\evil.com, https:, javascript:).
+ */
+export function isSafeRelativeRedirect(raw: string): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  // Reject any protocol scheme (http:, https:, javascript:, data:, etc.), backslashes, control chars, or protocol-relative //
+  if (trimmed.includes('\\')) return false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return false;
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return false;
+  if (trimmed.startsWith('//')) return false;
+  return true;
+}
+
+/**
  * Extracts the intended NavTab from pathname, hash, or search params (?redirect=/transactions or ?tab=analytics).
  */
 export function getTabFromRoute(pathname: string, hash: string, search: string = ''): NavTab | null {
@@ -25,7 +43,7 @@ export function getTabFromRoute(pathname: string, hash: string, search: string =
       const searchStr = search.startsWith('?') ? search.slice(1) : search;
       const params = new URLSearchParams(searchStr);
       const redirectParam = params.get('redirect') || params.get('tab');
-      if (redirectParam) {
+      if (redirectParam && isSafeRelativeRedirect(redirectParam)) {
         const cleanParam = redirectParam.replace(/^\/+/, '').replace(/^#\/?/, '').split('?')[0];
         if (isValidNavTab(cleanParam)) {
           return cleanParam;
@@ -86,12 +104,40 @@ export function resolveAppRoute(pathname: string, hash: string): AppRoute {
   return 'not-found';
 }
 
+export function isLoginRoute(pathname: string, hash: string): boolean {
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  const cleanHash = hash.replace(/^#\/?/, '').split('?')[0];
+  return (
+    cleanPath === '/login' ||
+    cleanPath === '/signin' ||
+    cleanHash === 'login' ||
+    cleanHash === 'signin'
+  );
+}
+
 /**
  * Programmatic client-side navigation helper with fallback and error logging (QA-9).
  */
-export function navigateTo(path: string): void {
+export function navigateTo(path: string, options?: { replace?: boolean }): void {
   if (typeof window === 'undefined') return;
+  if (!isSafeRelativeRedirect(path)) {
+    logger.warn('Blocked unsafe redirect path', undefined, { path });
+    return;
+  }
   const clean = path.startsWith('/') ? path : `/${path}`;
+  if (!isSafeRelativeRedirect(clean)) {
+    logger.warn('Blocked unsafe normalized redirect path', undefined, { path: clean });
+    return;
+  }
+  if (options?.replace) {
+    try {
+      window.history.replaceState({}, '', clean);
+    } catch (err: unknown) {
+      logger.warn('Failed to update browser history in replaceState', err, { path: clean });
+    }
+    window.dispatchEvent(new Event('popstate'));
+    return;
+  }
   const hashKey = clean === '/' ? '' : clean.replace(/^\//, '');
   window.location.hash = hashKey;
   try {

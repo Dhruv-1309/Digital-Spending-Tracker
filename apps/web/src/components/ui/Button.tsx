@@ -81,17 +81,17 @@ export function Button({
 
   // Base styles
   const baseStyles =
-    'relative inline-flex items-center justify-center font-medium font-sans select-none rounded-btn transition-[transform,box-shadow,background-color,border-color,color,opacity] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2';
+    'relative inline-flex items-center justify-center font-medium font-sans select-none rounded-btn transition-[transform,box-shadow,background-color,border-color,color,opacity] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
 
   // Hover and active motion: disabled when isDisabled is true
   const motionStyles = isDisabled
     ? 'opacity-45 cursor-not-allowed pointer-events-none'
-    : 'cursor-pointer active:scale-[0.98] active:duration-75 [@media(hover:hover)]:hover:-translate-y-[1px] [@media(hover:hover)]:hover:shadow-2';
+    : 'cursor-pointer active:scale-[0.97] active:duration-75 [@media(hover:hover)]:hover:-translate-y-[1px] [@media(hover:hover)]:hover:shadow-2';
 
   // Variant styles
   const variantStyles: Record<ButtonVariant, string> = {
     primary:
-      'bg-accent text-white border border-transparent shadow-1 [@media(hover:hover)]:hover:bg-accent/95',
+      'bg-accent text-[var(--accent-ink)] border border-transparent shadow-1 [@media(hover:hover)]:hover:bg-[var(--accent-hover)]',
     secondary:
       'bg-surface text-ink border border-line-strong shadow-1 [@media(hover:hover)]:hover:bg-surface-2',
     ghost:
@@ -126,7 +126,7 @@ export function Button({
           role="status"
           aria-label="Loading"
         >
-          <ButtonSpinner className={variant === 'primary' || variant === 'danger' ? 'text-white' : 'text-ink'} />
+          <ButtonSpinner className={variant === 'primary' || variant === 'danger' ? 'text-current' : 'text-ink'} />
         </span>
       )}
 

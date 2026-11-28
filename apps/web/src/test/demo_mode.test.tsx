@@ -18,13 +18,20 @@ beforeEach(() => {
 
 // Helper component that consumes auth and tracker context
 function DemoModeTestApp() {
-  const { user, isDemoMode } = useAuth();
+  const { user, isDemoMode, enterDemoMode } = useAuth();
   const { transactions, autopays, budgetGoal, addTransaction } = useTracker();
 
   if (!user) {
     return (
       <div>
         <div data-testid="unauthenticated-view">Unauthenticated</div>
+        <button
+          type="button"
+          data-testid="test-enter-demo-btn"
+          onClick={() => enterDemoMode?.()}
+        >
+          Explore Demo Mode
+        </button>
         <AuthModal />
       </div>
     );
@@ -60,7 +67,7 @@ function DemoModeTestApp() {
 }
 
 describe('Interactive Public Demo Mode (WEB-14)', () => {
-  it('renders the "Explore Demo Mode" action in AuthModal', () => {
+  it('does not render demo or quick-fill buttons in AuthModal (keeps auth essentials only)', () => {
     render(
       <AuthProvider>
         <ToastProvider>
@@ -69,8 +76,10 @@ describe('Interactive Public Demo Mode (WEB-14)', () => {
       </AuthProvider>,
     );
 
-    const demoBtn = screen.getByText(/Explore Demo Mode/i);
-    expect(demoBtn).toBeInTheDocument();
+    expect(screen.queryByText(/Explore Demo Mode/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Quick fill demo/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Continue$/i })).toBeInTheDocument();
   });
 
   it('clicking Explore Demo Mode transitions user into interactive session with populated data', async () => {

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTracker } from '../../hooks/useTracker';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../hooks/useConfirm';
@@ -39,10 +39,47 @@ import {
   RefreshCwIcon,
   TrendingUpIcon,
   TrendingDownIcon,
-  SparklesIcon,
+  TagIcon,
   FlameIcon,
   InfoIcon,
 } from '../icons';
+
+/**
+ * Quiet, minimal 3-column summary row rendered above the EmptyState card
+ * so an empty workspace feels grounded rather than blank.
+ */
+function EmptySummaryRow() {
+  const zeroAmount = new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(0);
+  const summaryItems = [
+    { label: 'Net Balance', caption: 'All-time', value: zeroAmount },
+    { label: 'Income', caption: 'This month', value: zeroAmount },
+    { label: 'Expenses', caption: 'This month', value: zeroAmount },
+  ] as const;
+
+  return (
+    <section
+      aria-label="Account summary"
+      className="bg-surface border border-line rounded-card shadow-1 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line"
+    >
+      {summaryItems.map((item) => (
+        <div key={item.label} className="px-5 py-4 flex items-center justify-between sm:block">
+          <div className="flex items-center gap-2 sm:justify-between sm:mb-1">
+            <span className="text-xs font-medium text-ink-2">{item.label}</span>
+            <span className="text-[11px] text-ink-3">{item.caption}</span>
+          </div>
+          <div className="font-display text-xl sm:text-2xl font-semibold tabular-nums text-ink">
+            {item.value}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 /**
  * Loading Skeleton Layout for Dashboard
@@ -50,7 +87,7 @@ import {
  */
 function DashboardSkeleton() {
   return (
-    <div className="w-full flex flex-col gap-6">
+    <div className="max-w-6xl mx-auto w-full flex flex-col gap-6">
       {/* Hero Card Skeleton */}
       <Card className="p-6 sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -159,7 +196,11 @@ export function DashboardTab() {
   const [isBudgetFormOpen, setIsBudgetFormOpen] = useState(false);
   const [isCatBudgetModalOpen, setIsCatBudgetModalOpen] = useState(false);
   const [isSavingsModalOpen, setIsSavingsModalOpen] = useState(false);
-  const [showSafeSpendTooltip, setShowSafeSpendTooltip] = useState(false);
+  const [isSafeSpendPinned, setIsSafeSpendPinned] = useState(false);
+  const [isSafeSpendHovered, setIsSafeSpendHovered] = useState(false);
+  const [isSafeSpendFocused, setIsSafeSpendFocused] = useState(false);
+  const safeSpendPointerDownRef = useRef(false);
+  const showSafeSpendTooltip = isSafeSpendPinned || isSafeSpendHovered || isSafeSpendFocused;
   const [monthlyLimitInput, setMonthlyLimitInput] = useState<string>(
     budgetGoal.monthlyExpenseLimit ? String(budgetGoal.monthlyExpenseLimit) : '',
   );
@@ -168,6 +209,16 @@ export function DashboardTab() {
   );
   const [budgetFormErrors, setBudgetFormErrors] = useState<Record<string, string>>({});
   const [isSavingBudget, setIsSavingBudget] = useState(false);
+
+  // Keep inline budget form inputs synchronized with external updates when closed
+  useEffect(() => {
+    if (!isBudgetFormOpen) {
+      setMonthlyLimitInput(
+        budgetGoal.monthlyExpenseLimit ? String(budgetGoal.monthlyExpenseLimit) : '',
+      );
+      setThresholdInput(String(budgetGoal.thresholdPercent || 80));
+    }
+  }, [budgetGoal.monthlyExpenseLimit, budgetGoal.thresholdPercent, isBudgetFormOpen]);
 
   // Lifetime Stats: Current Balance = Total Income - Total Expenses
   const currentBalance = useMemo(() => {
@@ -310,13 +361,21 @@ export function DashboardTab() {
   };
 
   const handleApproveAnomaly = async (id: string) => {
-    await approveAnomaly(id);
-    showToast('Anomaly marked as legitimate and approved.', 'success');
+    try {
+      await approveAnomaly(id);
+      showToast('Anomaly marked as legitimate and approved.', 'success');
+    } catch (err: unknown) {
+      showToast(toUserFriendlyError(err, 'Unable to approve anomaly. Please try again.'), 'error');
+    }
   };
 
   const handleDismissAnomaly = async (id: string) => {
-    await dismissAnomaly(id);
-    showToast('Transaction dismissed and removed from your records.', 'success');
+    try {
+      await dismissAnomaly(id);
+      showToast('Transaction dismissed and removed from your records.', 'success');
+    } catch (err: unknown) {
+      showToast(toUserFriendlyError(err, 'Unable to dismiss transaction. Please try again.'), 'error');
+    }
   };
 
   const handleDeleteTransaction = async (id: string) => {
@@ -349,11 +408,11 @@ export function DashboardTab() {
     return (
       <div className="w-full max-w-md mx-auto my-12 p-8 text-center bg-surface border border-line rounded-card shadow-1 animate-section-entrance">
         <div className="w-12 h-12 rounded-full bg-danger-tint text-danger flex items-center justify-center mx-auto mb-4">
-          <AlertCircleIcon size={24} />
+          <AlertCircleIcon size={24} aria-hidden="true" />
         </div>
-        <h3 className="font-display font-semibold text-lg text-ink mb-2">
+        <h2 className="font-display font-semibold text-lg text-ink mb-2">
           Unable to load dashboard
-        </h3>
+        </h2>
         <p className="text-sm text-ink-2 mb-6">
           {loadError || 'An error occurred while loading your spending data.'}
         </p>
@@ -373,7 +432,7 @@ export function DashboardTab() {
           <Button
             variant={(loadError.toLowerCase().includes("sign in") || loadError.toLowerCase().includes("session")) ? "secondary" : "primary"}
             onClick={() => (refreshData ? refreshData() : window.location.reload())}
-            icon={<RefreshCwIcon size={16} />}
+            icon={<RefreshCwIcon size={16} aria-hidden="true" />}
           >
             Retry
           </Button>
@@ -382,10 +441,11 @@ export function DashboardTab() {
     );
   }
 
-  // 3. Empty State: Warm illustration + Add your first transaction button
+  // 3. Empty State: Quiet 3-column ₹0.00 summary row + tightened EmptyState card
   if (transactions.length === 0) {
     return (
-      <div className="w-full animate-section-entrance">
+      <div id="dashboardEmpty" className="max-w-6xl mx-auto w-full flex flex-col gap-6 animate-section-entrance">
+        <EmptySummaryRow />
         <EmptyState
           title="No transactions recorded yet"
           description="Add your first transaction to start tracking your income, expenses, and monthly budget."
@@ -393,10 +453,19 @@ export function DashboardTab() {
             <Button
               variant="primary"
               onClick={() => setCurrentTab('add-transaction')}
-              icon={<PlusIcon size={16} />}
+              icon={<PlusIcon size={16} aria-hidden="true" />}
             >
               Add your first transaction
             </Button>
+          }
+          hint={
+            <>
+              <span>Press</span>
+              <kbd className="px-1.5 py-0.5 text-[11px] font-sans font-semibold leading-none rounded-chip bg-surface-2 text-ink-2 border border-line">
+                N
+              </kbd>
+              <span>to log your first entry</span>
+            </>
           }
         />
       </div>
@@ -407,7 +476,7 @@ export function DashboardTab() {
   return (
     <div
       id="dashboard"
-      className="w-full flex flex-col gap-6"
+      className="max-w-6xl mx-auto w-full flex flex-col gap-6"
     >
       {/* Anomaly Banners (above Hero when present) */}
       {unapprovedAnomalies.length > 0 && (
@@ -477,9 +546,9 @@ export function DashboardTab() {
         className="relative overflow-hidden p-6 sm:p-8 animate-section-entrance border border-line shadow-1 bg-surface"
         style={{ '--i': 1 } as React.CSSProperties}
       >
-        {/* Subtle decorative Haikei fluid geometry background overlay */}
+        {/* Subtle botanical pine wave background accent */}
         <div
-          className="absolute -top-12 -right-12 w-72 sm:w-96 h-48 sm:h-56 pointer-events-none select-none opacity-20 dark:opacity-10 overflow-hidden"
+          className="absolute -top-12 -right-12 w-72 sm:w-96 h-48 sm:h-56 pointer-events-none select-none opacity-[0.12] dark:opacity-[0.08] overflow-hidden"
           aria-hidden="true"
         >
           <svg
@@ -527,18 +596,17 @@ export function DashboardTab() {
         </div>
 
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-income-tint text-income border border-income/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-income animate-pulse" />
-                Live Balance
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-xs font-medium bg-[var(--auth-accent-tint)] text-[var(--accent-link)] border border-[var(--auth-accent)]/20">
+                Net Balance
               </span>
-              <span className="text-xs text-ink-3">Total Net Worth</span>
+              <span className="text-xs text-ink-3">All-time</span>
             </div>
 
             <div
               id="balance"
-              className="font-display font-semibold tabular-nums text-4xl sm:text-5xl lg:text-[48px] leading-tight lg:leading-[52px] tracking-tight"
+              className="font-display font-semibold tabular-nums text-4xl sm:text-5xl lg:text-[48px] leading-tight lg:leading-[52px] tracking-tight break-words"
             >
               <span
                 className={
@@ -554,33 +622,37 @@ export function DashboardTab() {
             </div>
           </div>
 
-          {/* Two chips for month's income and expenses beside the figure */}
-          <div className="flex flex-wrap items-center gap-2.5 sm:ml-auto">
+          {/* Two flat editorial summary columns for current month's income and expenses */}
+          <div className="flex flex-wrap items-center gap-6 sm:gap-8 sm:ml-auto sm:pl-8 sm:border-l sm:border-line">
             <div
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-chip bg-income-tint text-income text-xs sm:text-sm font-medium border border-income/20 shadow-1 transition-transform duration-fast hover:-translate-y-0.5"
+              className="flex items-center gap-3"
               title="Current Month Total Income"
             >
-              <div className="w-6 h-6 rounded-full bg-income/10 flex items-center justify-center shrink-0">
-                <ArrowUpIcon size={14} className="text-income" />
+              <div className="w-8 h-8 rounded-full bg-income-tint flex items-center justify-center shrink-0">
+                <ArrowUpIcon size={15} className="text-[var(--accent-link)]" aria-hidden="true" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[11px] uppercase tracking-wider text-ink-2 font-medium">Income</span>
-                <span id="totalIncome" className="tabular-nums font-semibold text-income">
+                <span className="text-[11px] uppercase tracking-wider text-ink-2 font-medium">
+                  Income <span className="normal-case tracking-normal text-ink-3">&middot; This month</span>
+                </span>
+                <span id="totalIncome" className="text-base sm:text-lg tabular-nums font-display font-semibold text-[var(--accent-link)]">
                   +{formatCurrency(currentMonthIncome)}
                 </span>
               </div>
             </div>
 
             <div
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-chip bg-surface-2 text-ink-2 text-xs sm:text-sm font-medium border border-line shadow-1 transition-transform duration-fast hover:-translate-y-0.5"
+              className="flex items-center gap-3"
               title="Current Month Total Expenses"
             >
-              <div className="w-6 h-6 rounded-full bg-ink/5 flex items-center justify-center shrink-0">
-                <ArrowDownIcon size={14} className="text-ink-2" />
+              <div className="w-8 h-8 rounded-full bg-surface-2 flex items-center justify-center shrink-0">
+                <ArrowDownIcon size={15} className="text-ink-2" aria-hidden="true" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[11px] uppercase tracking-wider text-ink-2 font-medium">Expenses</span>
-                <span id="totalExpenses" className="tabular-nums font-semibold text-ink">
+                <span className="text-[11px] uppercase tracking-wider text-ink-2 font-medium">
+                  Expenses <span className="normal-case tracking-normal text-ink-3">&middot; This month</span>
+                </span>
+                <span id="totalExpenses" className="text-base sm:text-lg tabular-nums font-display font-semibold text-ink">
                   {formatCurrency(currentMonthExpenses)}
                 </span>
               </div>
@@ -589,53 +661,54 @@ export function DashboardTab() {
         </div>
       </Card>
 
-      {/* 2. Micro-Insight Stat Capsules (Skiper UI / Animata pattern) */}
+      {/* 2. Micro-Insight Stat Capsules */}
       <div
         className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 animate-section-entrance"
         style={{ '--i': 2 } as React.CSSProperties}
       >
         {/* Net Monthly Savings Capsule */}
-        <Card className="p-4 bg-surface border border-line hover:border-line-strong transition-all duration-base">
+        <Card className="p-4 bg-surface border border-line shadow-1 transition-colors duration-base hover:border-line-strong">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-medium text-ink-2">Net Monthly Savings</span>
-            <div className={`p-1.5 rounded-full ${netSavingsThisMonth >= 0 ? 'bg-income-tint text-income' : 'bg-danger-tint text-danger'}`}>
-              {netSavingsThisMonth >= 0 ? <TrendingUpIcon size={14} /> : <TrendingDownIcon size={14} />}
+            <div className={`p-1.5 rounded-full ${netSavingsThisMonth >= 0 ? 'bg-income-tint text-[var(--accent-link)]' : 'bg-danger-tint text-danger'}`}>
+              {netSavingsThisMonth >= 0 ? <TrendingUpIcon size={14} aria-hidden="true" /> : <TrendingDownIcon size={14} aria-hidden="true" />}
             </div>
           </div>
           <div className="text-xl sm:text-2xl font-display font-semibold tabular-nums text-ink">
             {formatCurrency(netSavingsThisMonth)}
           </div>
-          <div className="text-xs text-ink-3 mt-1 flex items-center gap-1">
+          <div className="text-xs text-ink-3 mt-1 flex flex-wrap items-center gap-1">
             {currentMonthIncome > 0 ? (
-              <span className={`font-medium ${savingsRate >= 20 ? 'text-income' : 'text-warning'}`}>
+              <span className={`font-medium tabular-nums ${savingsRate >= 20 ? 'text-[var(--accent-link)]' : 'text-warning'}`}>
                 {savingsRate}% savings rate
               </span>
             ) : (
               <span>No income this month</span>
             )}
-            <span>• this month</span>
+            <span aria-hidden="true">&middot;</span>
+            <span>this month</span>
           </div>
         </Card>
 
         {/* Top Spending Category Capsule */}
-        <Card className="p-4 bg-surface border border-line hover:border-line-strong transition-all duration-base">
+        <Card className="p-4 bg-surface border border-line shadow-1 transition-colors duration-base hover:border-line-strong min-w-0">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs font-medium text-ink-2">Top Spending Category</span>
-            <div className="p-1.5 rounded-full bg-accent-tint text-accent">
-              <SparklesIcon size={14} />
+            <div className="p-1.5 rounded-full bg-[var(--auth-accent-tint)] text-[var(--accent-link)] shrink-0">
+              <TagIcon size={14} aria-hidden="true" />
             </div>
           </div>
           {topCategory ? (
             <>
-              <div className="flex items-center gap-2 mt-0.5">
-                <Badge category={topCategory.category} className="text-xs">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 min-w-0">
+                <Badge category={topCategory.category} className="text-xs max-w-full truncate">
                   {topCategory.category}
                 </Badge>
-                <span className="text-base sm:text-lg font-display font-semibold tabular-nums text-ink">
+                <span className="text-base sm:text-lg font-display font-semibold tabular-nums text-ink shrink-0">
                   {formatCurrency(topCategory.amount)}
                 </span>
               </div>
-              <div className="text-xs text-ink-3 mt-1.5">
+              <div className="text-xs text-ink-3 mt-1.5 tabular-nums">
                 {topCategory.sharePercent}% of total monthly spend
               </div>
             </>
@@ -651,74 +724,94 @@ export function DashboardTab() {
           )}
         </Card>
 
-        {/* Safe to Spend Today & Daily Pace Capsule (DIFF-1) */}
+        {/* Safe to Spend Today & Daily Pace Capsule */}
         <Card
           id="safeToSpendCard"
-          className="p-4 bg-surface border border-line hover:border-line-strong transition-all duration-base relative"
+          className="p-4 bg-surface border border-line shadow-1 transition-colors duration-base hover:border-line-strong relative"
         >
           <div className="flex items-center justify-between mb-1.5">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <span className="text-xs font-medium text-ink-2">Safe to Spend Today</span>
-              <div className="relative inline-block">
+              <div className="inline-block">
                 <button
                   type="button"
                   id="safeSpendInfoBtn"
-                  onClick={() => setShowSafeSpendTooltip((prev) => !prev)}
-                  onMouseEnter={() => setShowSafeSpendTooltip(true)}
-                  onMouseLeave={() => setShowSafeSpendTooltip(false)}
-                  onFocus={() => setShowSafeSpendTooltip(true)}
-                  onBlur={() => setShowSafeSpendTooltip(false)}
-                  className="p-0.5 rounded text-ink-3 hover:text-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-ink"
+                  onPointerDown={() => {
+                    safeSpendPointerDownRef.current = true;
+                  }}
+                  onClick={() => {
+                    safeSpendPointerDownRef.current = false;
+                    setIsSafeSpendPinned((prev) => !prev);
+                  }}
+                  onMouseEnter={() => setIsSafeSpendHovered(true)}
+                  onMouseLeave={() => setIsSafeSpendHovered(false)}
+                  onFocus={() => {
+                    if (!safeSpendPointerDownRef.current) {
+                      setIsSafeSpendFocused(true);
+                    }
+                  }}
+                  onBlur={() => {
+                    safeSpendPointerDownRef.current = false;
+                    setIsSafeSpendFocused(false);
+                    setIsSafeSpendPinned(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setIsSafeSpendPinned(false);
+                      setIsSafeSpendHovered(false);
+                      setIsSafeSpendFocused(false);
+                    }
+                  }}
+                  className="inline-flex h-7 w-7 -my-1.5 items-center justify-center rounded-chip text-ink-3 hover:text-ink hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors duration-fast"
                   aria-label="Show safe to spend calculation breakdown"
                   aria-expanded={showSafeSpendTooltip}
                 >
-                  <InfoIcon size={13} />
+                  <InfoIcon size={14} aria-hidden="true" />
                 </button>
                 {showSafeSpendTooltip && (
                   <div
                     id="safeSpendTooltip"
                     role="tooltip"
-                    className="absolute z-30 left-0 sm:left-auto sm:right-0 top-full mt-2 w-72 p-3 bg-surface border border-line-strong rounded-xl shadow-lg text-xs animate-fadeIn"
+                    className="absolute z-30 left-3 right-3 sm:left-auto sm:right-4 top-11 sm:w-72 p-3 bg-surface border border-line-strong rounded-card shadow-2 text-xs animate-scaleIn"
                   >
-                    <div className="font-semibold text-ink mb-1.5 flex items-center justify-between">
-                      <span>Safe Spend Calculation</span>
-                      <span className="text-[10px] text-ink-3 font-normal">DIFF-1</span>
+                    <div className="font-semibold text-ink mb-1.5">
+                      Safe Spend Calculation
                     </div>
-                    <div className="bg-canvas p-2 rounded-lg font-mono text-[11px] text-ink-2 mb-2 leading-relaxed border border-line">
+                    <div className="bg-surface-2 p-2 rounded-btn font-mono text-[11px] text-ink-2 mb-2 leading-relaxed border border-line break-words">
                       {safeToSpend.breakdown.formula}
                     </div>
                     <div className="space-y-1 text-ink-3 text-[11px]">
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-2">
                         <span>Monthly Budget Limit:</span>
-                        <span className="font-medium text-ink tabular-nums">
+                        <span className="font-medium text-ink tabular-nums shrink-0">
                           {formatCurrency(safeToSpend.monthlyLimit)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-2">
                         <span>Current Month Spent:</span>
-                        <span className="font-medium text-danger tabular-nums">
+                        <span className="font-medium text-danger tabular-nums shrink-0">
                           -{formatCurrency(safeToSpend.currentExpenses)}
                         </span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-2">
                         <span>Remaining Autopay Due:</span>
-                        <span className="font-medium text-amber-600 tabular-nums">
+                        <span className="font-medium text-warning tabular-nums shrink-0">
                           -{formatCurrency(safeToSpend.remainingAutopay)}
                         </span>
                       </div>
-                      <div className="border-t border-line pt-1 flex justify-between font-medium">
+                      <div className="border-t border-line pt-1 flex justify-between gap-2 font-medium">
                         <span className="text-ink">Safe Remaining Balance:</span>
                         <span
-                          className={`tabular-nums ${
-                            safeToSpend.remainingSafeSpend >= 0 ? 'text-income' : 'text-danger'
+                          className={`tabular-nums shrink-0 ${
+                            safeToSpend.remainingSafeSpend >= 0 ? 'text-[var(--accent-link)]' : 'text-danger'
                           }`}
                         >
                           {formatCurrency(safeToSpend.remainingSafeSpend)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-[10px] text-ink-3 pt-0.5">
+                      <div className="flex justify-between gap-2 text-[11px] text-ink-3 pt-0.5">
                         <span>Days left (inclusive of today):</span>
-                        <span className="tabular-nums">{safeToSpend.daysRemainingInclusive} days</span>
+                        <span className="tabular-nums shrink-0">{safeToSpend.daysRemainingInclusive} days</span>
                       </div>
                     </div>
                   </div>
@@ -726,18 +819,18 @@ export function DashboardTab() {
               </div>
             </div>
             <div
-              className={`p-1.5 rounded-full ${
+              className={`p-1.5 rounded-full shrink-0 ${
                 safeToSpend.status === 'critical'
                   ? 'bg-danger-tint text-danger'
                   : safeToSpend.status === 'warning'
-                  ? 'bg-amber-500/10 text-amber-600'
-                  : 'bg-emerald-500/10 text-emerald-600'
+                  ? 'bg-warning-tint text-warning'
+                  : 'bg-income-tint text-[var(--accent-link)]'
               }`}
             >
               {safeToSpend.status === 'critical' ? (
-                <AlertCircleIcon size={14} />
+                <AlertCircleIcon size={14} aria-hidden="true" />
               ) : (
-                <FlameIcon size={14} />
+                <FlameIcon size={14} aria-hidden="true" />
               )}
             </div>
           </div>
@@ -757,15 +850,15 @@ export function DashboardTab() {
           </div>
           <div className="text-xs text-ink-3 mt-1 flex flex-wrap items-center gap-1">
             {safeToSpend.status === 'critical' ? (
-              <span className="text-danger font-medium">
-                Over budget • {formatCurrency(Math.abs(safeToSpend.remainingSafeSpend))} excess
+              <span className="text-danger font-medium tabular-nums">
+                Over budget &middot; {formatCurrency(Math.abs(safeToSpend.remainingSafeSpend))} excess
               </span>
             ) : safeToSpend.safeDailySpend !== null ? (
-              <span>
+              <span className="tabular-nums">
                 Safe pace: <strong className="text-ink-2 font-medium">{formatCurrency(safeToSpend.safeDailySpend)}/day</strong> remaining ({safeToSpend.daysRemainingInclusive}d left{safeToSpend.remainingAutopay > 0 ? `, ${formatCurrency(safeToSpend.remainingAutopay)} reserved` : ''})
               </span>
             ) : (
-              <span>{dailyBurnRate.daysRemaining} days remaining in month</span>
+              <span className="tabular-nums">{dailyBurnRate.daysRemaining} days remaining in month</span>
             )}
           </div>
         </Card>
@@ -777,11 +870,11 @@ export function DashboardTab() {
         className="p-5 sm:p-6 animate-section-entrance border border-line shadow-1 bg-surface"
         style={{ '--i': 3 } as React.CSSProperties}
       >
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <h3 className="font-display font-semibold text-base sm:text-lg text-ink">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="font-display font-semibold text-base sm:text-lg text-ink">
               Monthly Budget Goal
-            </h3>
+            </h2>
             {budgetGoal.monthlyExpenseLimit > 0 && (
               <Badge
                 variant={
@@ -797,77 +890,102 @@ export function DashboardTab() {
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              id="openCatBudgetsBtn"
-              onClick={() => setIsCatBudgetModalOpen(true)}
-              className="text-xs"
-            >
-              Category limits
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              id="openSavingsGoalsBtn"
-              onClick={() => setIsSavingsModalOpen(true)}
-              className="text-xs"
-            >
-              Savings goals
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              id="toggleBudgetFormBtn"
-              onClick={() => setIsBudgetFormOpen((prev) => !prev)}
-              icon={<EditIcon size={16} />}
-            >
-              {isBudgetFormOpen ? 'Close' : 'Edit limit'}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            id="toggleBudgetFormBtn"
+            onClick={() => setIsBudgetFormOpen((prev) => !prev)}
+            icon={<EditIcon size={16} aria-hidden="true" />}
+          >
+            {isBudgetFormOpen ? 'Close' : 'Edit limit'}
+          </Button>
         </div>
 
-        {/* ProgressBar with threshold tick and 3-color behavior */}
-        <ProgressBar
-          value={currentMonthExpenses}
-          max={budgetGoal.monthlyExpenseLimit || 1}
-          threshold={(budgetGoal.thresholdPercent || 80) / 100}
-          showLabel={true}
-          label={
-            budgetGoal.monthlyExpenseLimit > 0
-              ? 'Monthly budget spent'
-              : 'Monthly budget limit not set'
-          }
-        />
+        {/* ProgressBar when limit is set; clean unset guidance when 0 */}
+        {budgetGoal.monthlyExpenseLimit > 0 ? (
+          <>
+            <ProgressBar
+              value={currentMonthExpenses}
+              max={budgetGoal.monthlyExpenseLimit}
+              threshold={(budgetGoal.thresholdPercent || 80) / 100}
+              showLabel={true}
+              label="Monthly budget spent"
+            />
 
-        {/* Budget Footer & Accessible Metadata */}
-        <div className="flex flex-wrap items-center justify-between text-xs text-ink-3 mt-2.5 gap-2">
-          <span id="budgetGoalMeta">{budgetStatus.metaText}</span>
-          {budgetGoal.monthlyExpenseLimit > 0 && (
-            <span className="text-xs text-ink-2">
-              {budgetGoal.monthlyExpenseLimit - currentMonthExpenses >= 0 ? (
-                <>Remaining: <strong className="text-income font-medium">{formatCurrency(budgetGoal.monthlyExpenseLimit - currentMonthExpenses)}</strong></>
-              ) : (
-                <>Over budget by: <strong className="text-danger font-medium">{formatCurrency(currentMonthExpenses - budgetGoal.monthlyExpenseLimit)}</strong></>
-              )}
+            <div className="flex flex-wrap items-center justify-between text-xs text-ink-3 mt-2.5 gap-2">
+              <span id="budgetGoalMeta">{budgetStatus.metaText}</span>
+              <span className="text-xs text-ink-2 tabular-nums">
+                {budgetGoal.monthlyExpenseLimit - currentMonthExpenses >= 0 ? (
+                  <>
+                    Remaining:{' '}
+                    <strong className="text-[var(--accent-link)] font-medium">
+                      {formatCurrency(budgetGoal.monthlyExpenseLimit - currentMonthExpenses)}
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    Over budget by:{' '}
+                    <strong className="text-danger font-medium">
+                      {formatCurrency(currentMonthExpenses - budgetGoal.monthlyExpenseLimit)}
+                    </strong>
+                  </>
+                )}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="rounded-btn border border-line bg-surface-2/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-ink-2">
+            <span id="budgetGoalMeta">
+              No monthly limit configured yet. Set a spending cap to unlock safe daily pace tracking.
             </span>
-          )}
-          <span id="budgetGoalChip" className="sr-only">
-            {budgetStatus.statusChip}
-          </span>
-          <span id="budgetSpentVal" className="sr-only">
-            {formatCurrency(currentMonthExpenses)}
-          </span>
-          <span id="budgetTotalVal" className="sr-only">
-            {budgetGoal.monthlyExpenseLimit > 0
-              ? formatCurrency(budgetGoal.monthlyExpenseLimit)
-              : 'Not set'}
-          </span>
+            {!isBudgetFormOpen && (
+              <button
+                type="button"
+                onClick={() => setIsBudgetFormOpen(true)}
+                className="text-[var(--accent-link)] font-medium hover:underline self-start sm:self-auto shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-chip px-1 py-0.5"
+              >
+                Set monthly limit
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Secondary Budget Tools */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 mt-3 border-t border-line/60">
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            id="openCatBudgetsBtn"
+            onClick={() => setIsCatBudgetModalOpen(true)}
+            className="text-xs text-ink-2 hover:text-ink h-9 px-3"
+          >
+            Category limits
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            id="openSavingsGoalsBtn"
+            onClick={() => setIsSavingsModalOpen(true)}
+            className="text-xs text-ink-2 hover:text-ink h-9 px-3"
+          >
+            Savings goals
+          </Button>
         </div>
+
+        <span id="budgetGoalChip" className="sr-only">
+          {budgetStatus.statusChip}
+        </span>
+        <span id="budgetSpentVal" className="sr-only">
+          {formatCurrency(currentMonthExpenses)}
+        </span>
+        <span id="budgetTotalVal" className="sr-only">
+          {budgetGoal.monthlyExpenseLimit > 0
+            ? formatCurrency(budgetGoal.monthlyExpenseLimit)
+            : 'Not set'}
+        </span>
 
         {/* Edit limit in-place reveal form (grid-template-rows 0fr to 1fr) */}
         <div
@@ -941,12 +1059,12 @@ export function DashboardTab() {
           style={{ '--i': 4 } as React.CSSProperties}
         >
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display font-semibold text-base sm:text-lg text-ink flex items-center gap-2">
-              <BarChartIcon size={20} className="text-ink-2" />
+            <h2 className="font-display font-semibold text-base sm:text-lg text-ink flex items-center gap-2">
+              <BarChartIcon size={20} className="text-ink-2" aria-hidden="true" />
               Weekly Activity
-            </h3>
+            </h2>
             <span className="text-xs text-ink-3 hidden sm:inline-block">
-              Daily income & expenses
+              Daily income &amp; expenses
             </span>
           </div>
           <div className="h-64 sm:h-72 w-full">
@@ -960,14 +1078,14 @@ export function DashboardTab() {
           style={{ '--i': 5 } as React.CSSProperties}
         >
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-display font-semibold text-base sm:text-lg text-ink flex items-center gap-2">
-              <ClockIcon size={20} className="text-ink-2" />
+            <h2 className="font-display font-semibold text-base sm:text-lg text-ink flex items-center gap-2">
+              <ClockIcon size={20} className="text-ink-2" aria-hidden="true" />
               Recent Transactions
-            </h3>
+            </h2>
             <button
               type="button"
               onClick={() => setCurrentTab('transactions')}
-              className="text-xs sm:text-sm font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-chip px-1.5 py-0.5"
+              className="text-xs sm:text-sm font-medium text-[var(--accent-link)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-chip px-2 py-1"
             >
               View all
             </button>
@@ -983,29 +1101,33 @@ export function DashboardTab() {
                 includeWeekday: false,
                 includeYear: false,
               });
+              const displayTitle = tx.description || tx.category;
 
               return (
                 <div
                   key={tx.id}
-                  className="group flex items-center justify-between py-2.5 px-2 transition-all duration-fast hover:bg-surface-2 rounded-btn"
+                  className="group flex items-center justify-between gap-2 py-2.5 px-2 transition-colors duration-fast hover:bg-surface-2 rounded-btn"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Badge category={tx.category} className="shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <Badge category={tx.category} className="shrink-0 max-w-[110px] truncate">
                       {tx.category}
                     </Badge>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-medium text-ink truncate">
-                        {tx.description || tx.category}
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <span
+                        title={displayTitle}
+                        className="text-sm font-medium text-ink truncate"
+                      >
+                        {displayTitle}
                       </span>
-                      <span className="text-xs text-ink-3">
-                        {formattedDate} • {tx.paymentMethod?.replace('_', ' ') || 'Cash'}
+                      <span className="text-xs text-ink-3 truncate">
+                        {formattedDate} &middot; {tx.paymentMethod?.replace('_', ' ') || 'Cash'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 ml-3">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span
-                      className={`text-sm tabular-nums ${
+                      className={`text-sm tabular-nums whitespace-nowrap ${
                         isIncome ? 'text-income font-semibold' : 'text-ink font-medium'
                       }`}
                     >
@@ -1013,11 +1135,11 @@ export function DashboardTab() {
                     </span>
                     <button
                       type="button"
-                      aria-label={`Delete ${tx.description || tx.category}`}
+                      aria-label={`Delete ${displayTitle}`}
                       onClick={() => handleDeleteTransaction(tx.id)}
-                      className="p-1.5 text-ink-3 hover:text-danger hover:bg-danger-tint rounded-chip transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                      className="row-action-btn inline-flex h-8 w-8 items-center justify-center text-ink-3 hover:text-danger hover:bg-danger-tint rounded-chip transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus:opacity-100 shrink-0"
                     >
-                      <TrashIcon size={15} />
+                      <TrashIcon size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </div>

@@ -82,7 +82,7 @@ export const config: ApiConfig = {
     privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
   },
   email: {
-    fromAddress: process.env.EMAIL_FROM || 'MoneyTracker <digest@moneytracker.local>',
+    fromAddress: process.env.EMAIL_FROM || 'PocketLog <digest@pocketlog.local>',
     resendApiKey: process.env.RESEND_API_KEY,
     sendgridApiKey: process.env.SENDGRID_API_KEY,
   },

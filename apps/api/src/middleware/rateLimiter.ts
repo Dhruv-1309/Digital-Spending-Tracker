@@ -2,22 +2,14 @@ import rateLimit from 'express-rate-limit';
 import type { Request, Response } from 'express';
 
 export function getUserRateLimitKey(req: Request): string {
-  // Rate limit by authenticated user ID if present, otherwise by client IP (BE-7, SEC-5)
+  // Rate limit by authenticated user ID if present, otherwise by Express-verified client IP (BE-7, SEC-5)
   if (req.user?.id || req.user?.firebaseUid) {
     return `user:${req.user.id || req.user.firebaseUid}`;
-  }
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return `ip:${forwarded.split(',')[0].trim()}`;
   }
   return `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`;
 }
 
 export function getIpRateLimitKey(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return `ip:${forwarded.split(',')[0].trim()}`;
-  }
   return `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`;
 }
 

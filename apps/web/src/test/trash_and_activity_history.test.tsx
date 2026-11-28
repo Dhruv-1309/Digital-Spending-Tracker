@@ -347,7 +347,7 @@ describe('TransactionsTab Trash & Activity History Integration (DIFF-5)', () => 
       </ToastContext.Provider>,
     );
 
-    const trashBtn = screen.getByRole('button', { name: /Trash \(1\)/i });
+    const trashBtn = screen.getByRole('button', { name: /Trash\s*1/i });
     expect(trashBtn).toBeInTheDocument();
 
     fireEvent.click(trashBtn);

@@ -3,25 +3,29 @@ import { Card } from '../ui/Card';
 
 export function AnalyticsSkeleton() {
   return (
-    <div className="w-full max-w-[1200px] mx-auto p-4 sm:p-6 lg:p-8 space-y-6 animate-pulse">
+    <div className="w-full space-y-6 animate-pulse">
       {/* Controls Bar Skeleton */}
-      <div className="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-line">
-        <Skeleton className="h-11 w-72 rounded-btn" />
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+        <Skeleton className="h-11 w-72 max-w-full rounded-btn" />
         <div className="flex items-center gap-2.5">
           <Skeleton className="h-11 w-32 rounded-btn" />
+          <Skeleton className="h-11 w-36 rounded-btn" />
           <Skeleton className="h-11 w-28 rounded-btn" />
         </div>
       </div>
 
-      {/* Summary Metrics Grid Skeleton */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Unified Hairline-Divided Summary Strip Skeleton */}
+      <Card className="p-0 bg-surface border border-line shadow-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 overflow-hidden">
         {[1, 2, 3, 4].map((i) => (
-          <Card key={i} className="p-4 space-y-2">
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-8 w-28" />
-          </Card>
+          <div
+            key={i}
+            className="px-4 py-3.5 sm:p-4 border-b lg:border-b-0 sm:border-r last:border-0 border-line flex items-center justify-between sm:flex-col sm:items-start gap-2"
+          >
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-6 w-28" />
+          </div>
         ))}
-      </div>
+      </Card>
 
       {/* Top Charts Grid Skeleton */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

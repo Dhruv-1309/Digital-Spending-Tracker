@@ -35,6 +35,8 @@ export function initFirebaseAuth(): void {
   }
 }
 
+export const MAX_SESSION_AGE_SECONDS = 15 * 24 * 60 * 60; // 15 days
+
 export interface VerifiedUser {
   uid: string;
   email?: string | null;
@@ -46,8 +48,11 @@ export async function verifyFirebaseIdToken(
   token: string,
   checkRevoked = false,
 ): Promise<VerifiedUser> {
-  // Test/Development token bypass for local integration tests
-  if (token.startsWith('test-token-') || (config.nodeEnv === 'test' && token.startsWith('mock-'))) {
+  // Test-only token bypass strictly scoped to NODE_ENV === 'test'
+  if (
+    config.nodeEnv === 'test' &&
+    (token.startsWith('test-token-') || token.startsWith('mock-'))
+  ) {
     const uid = token.replace('test-token-', '').replace('mock-', '');
     return {
       uid: uid || 'test-user-123',
@@ -59,20 +64,34 @@ export async function verifyFirebaseIdToken(
 
   initFirebaseAuth();
 
+  let decoded: admin.auth.DecodedIdToken;
   try {
-    const decoded = await admin.auth().verifyIdToken(token, checkRevoked);
-    const authMethod = decoded.firebase?.sign_in_provider || 'password';
-
-    return {
-      uid: decoded.uid,
-      email: decoded.email ?? null,
-      displayName: decoded.name ?? null,
-      authMethod,
-    };
+    decoded = await admin.auth().verifyIdToken(token, checkRevoked);
   } catch (err: any) {
     logger.warn({ errCode: err?.code, msg: err?.message }, 'Firebase token verification failed');
     throw new Error('UNAUTHORIZED');
   }
+
+  // Enforce strict 15-day maximum session lifetime using original sign-in time (auth_time)
+  if (typeof decoded.auth_time === 'number' && Number.isFinite(decoded.auth_time)) {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (nowSeconds - decoded.auth_time >= MAX_SESSION_AGE_SECONDS) {
+      logger.warn(
+        { uid: decoded.uid, authTime: decoded.auth_time, nowSeconds },
+        'Firebase session exceeded 15-day maximum lifetime',
+      );
+      throw new Error('SESSION_EXPIRED');
+    }
+  }
+
+  const authMethod = decoded.firebase?.sign_in_provider || 'password';
+
+  return {
+    uid: decoded.uid,
+    email: decoded.email ?? null,
+    displayName: decoded.name ?? null,
+    authMethod,
+  };
 }
 
 export async function deleteFirebaseUser(uid: string): Promise<void> {
@@ -88,5 +107,23 @@ export async function deleteFirebaseUser(uid: string): Promise<void> {
     await admin.auth().deleteUser(uid);
   } catch (err) {
     logger.error({ uid, err }, 'Failed to delete user in Firebase Auth');
+  }
+}
+
+export async function revokeFirebaseUserTokens(uid: string): Promise<boolean> {
+  if (config.nodeEnv === 'test' && uid.startsWith('test-')) {
+    return true;
+  }
+  if (!config.firebase.clientEmail || !config.firebase.privateKey) {
+    logger.warn({ uid }, 'Skipping Firebase refresh token revocation (no service account private key configured)');
+    return false;
+  }
+  initFirebaseAuth();
+  try {
+    await admin.auth().revokeRefreshTokens(uid);
+    return true;
+  } catch (err) {
+    logger.error({ uid, err }, 'Failed to revoke Firebase refresh tokens');
+    return false;
   }
 }

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { transactionService } from '../services/transactionService.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -10,7 +11,10 @@ import {
   BatchUndoSchema,
 } from '@moneytracker/shared';
 import { importExportRateLimiter } from '../middleware/rateLimiter.js';
-import { AppError } from '../middleware/errorHandler.js';
+
+const IdParamSchema = z.object({
+  id: z.string().uuid('Invalid transaction ID format'),
+});
 
 export const transactionRouter = Router();
 
@@ -71,7 +75,7 @@ transactionRouter.get(
       if (format === 'json-backup') {
         const jsonContent = await transactionService.exportJson(req.user!.id);
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', 'attachment; filename="moneytracker-backup.json"');
+        res.setHeader('Content-Disposition', 'attachment; filename="pocketlog-backup.json"');
         res.status(200).send(jsonContent);
         return;
       }
@@ -80,7 +84,7 @@ transactionRouter.get(
       const csvContent = await transactionService.exportCsv(req.user!.id, req.query as any, csvFormat);
 
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename="moneytracker-transactions.csv"`);
+      res.setHeader('Content-Disposition', `attachment; filename="pocketlog-transactions.csv"`);
       res.status(200).send(csvContent);
     } catch (err) {
       next(err);
@@ -123,7 +127,7 @@ transactionRouter.post(
 );
 
 // POST /api/v1/transactions/:id/restore (DIFF-5)
-transactionRouter.post('/:id/restore', async (req, res, next) => {
+transactionRouter.post('/:id/restore', validate({ params: IdParamSchema }), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const restored = await transactionService.restoreTransaction(req.user!.id, id);
@@ -134,7 +138,7 @@ transactionRouter.post('/:id/restore', async (req, res, next) => {
 });
 
 // DELETE /api/v1/transactions/:id/purge (DIFF-5)
-transactionRouter.delete('/:id/purge', async (req, res, next) => {
+transactionRouter.delete('/:id/purge', validate({ params: IdParamSchema }), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     await transactionService.purgeTransaction(req.user!.id, id);
@@ -147,7 +151,7 @@ transactionRouter.delete('/:id/purge', async (req, res, next) => {
 // PATCH /api/v1/transactions/:id
 transactionRouter.patch(
   '/:id',
-  validate({ body: UpdateTransactionSchema }),
+  validate({ params: IdParamSchema, body: UpdateTransactionSchema }),
   async (req, res, next) => {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -164,7 +168,7 @@ transactionRouter.patch(
 );
 
 // DELETE /api/v1/transactions/:id
-transactionRouter.delete('/:id', async (req, res, next) => {
+transactionRouter.delete('/:id', validate({ params: IdParamSchema }), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     await transactionService.deleteTransaction(req.user!.id, id);

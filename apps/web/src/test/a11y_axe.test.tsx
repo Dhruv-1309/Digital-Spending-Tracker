@@ -8,6 +8,7 @@ import {
   AmountInput,
   SegmentedControl,
   Dropdown,
+  CreatableCombobox,
   DatePicker,
   DayOfMonthPicker,
   Card,
@@ -88,6 +89,17 @@ describe('A11y automated audit with axe-core (SPEC Section 3 & 7)', () => {
           options={[
             { value: 'food', label: 'Food & Dining' },
             { value: 'groceries', label: 'Groceries' },
+          ]}
+        />
+        <CreatableCombobox
+          id="category-combobox"
+          label="Search Category"
+          value="Food & Dining"
+          onChange={() => {}}
+          onCreateOption={() => true}
+          options={[
+            { value: 'Food & Dining', label: 'Food & Dining' },
+            { value: 'Groceries', label: 'Groceries' },
           ]}
         />
         <DatePicker

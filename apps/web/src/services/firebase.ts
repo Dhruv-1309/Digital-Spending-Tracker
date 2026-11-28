@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import { getAuth, setPersistence, browserLocalPersistence, type Auth } from 'firebase/auth';
 
 interface AppConfig {
   firebaseApiKey?: string;
@@ -65,6 +65,11 @@ export function getFirebaseApp(): FirebaseApp {
 export function getFirebaseAuth(): Auth {
   if (!auth) {
     auth = getAuth(getFirebaseApp());
+    if (typeof window !== 'undefined' && typeof setPersistence === 'function') {
+      void setPersistence(auth, browserLocalPersistence).catch(() => {
+        // Fallback safely if browser storage persistence is restricted (e.g. private browsing)
+      });
+    }
   }
   return auth;
 }

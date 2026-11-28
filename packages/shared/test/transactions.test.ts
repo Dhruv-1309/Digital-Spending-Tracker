@@ -369,4 +369,44 @@ invalid-date,expense,Food,200
       );
     });
   });
+
+  describe('Security: CSV formula hardening & JSON prototype-pollution stripping', () => {
+    it('neutralizes formula prefixes preceded by zero-width/NBSP characters, pipes, and newlines', () => {
+      expect(toCsvSafeValue('\u200B=1+1')).toBe('"\'\u200B=1+1"');
+      expect(toCsvSafeValue('\uFEFF+cmd|calc')).toBe('"\'\uFEFF+cmd|calc"');
+      expect(toCsvSafeValue('\u00A0@SUM(A1)')).toBe('"\'\u00A0@SUM(A1)"');
+      expect(toCsvSafeValue('|cmd')).toBe('"\'|cmd"');
+
+      const csv = exportTransactionsCsv(
+        [
+          {
+            id: '=EVIL',
+            amount: 100,
+            type: '=cmd' as any,
+            category: 'Food',
+            paymentMethod: '+upi' as any,
+            description: '\n=HYPERLINK("https://evil.com")',
+            date: '2026-10-15',
+          },
+        ],
+        'csv-basic',
+      );
+      expect(csv).toContain('"\'=cmd"');
+      expect(csv).toContain('"\'+upi"');
+      expect(csv).toContain('"\'\n=HYPERLINK(""https://evil.com"")"');
+    });
+
+    it('strips __proto__, constructor, and prototype keys when importing JSON backups', () => {
+      const maliciousPayload =
+        '{"version":1,"transactions":[{"id":"tx_p","amount":100,"type":"expense","category":"Food","date":"2026-10-15","__proto__":{"polluted":true},"constructor":{"bad":1}}],"__proto__":{"admin":true}}';
+
+      const result = importBackupFromJson(maliciousPayload, []);
+      expect(result.error).toBeUndefined();
+      expect(result.newTransactions).toHaveLength(1);
+      expect(({} as any).polluted).toBeUndefined();
+      expect(({} as any).admin).toBeUndefined();
+      expect(Object.prototype.hasOwnProperty.call(result.newTransactions[0], '__proto__')).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(result.newTransactions[0], 'constructor')).toBe(false);
+    });
+  });
 });

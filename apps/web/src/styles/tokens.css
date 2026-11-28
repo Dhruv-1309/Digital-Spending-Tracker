@@ -1,6 +1,7 @@
 /**
  * MoneyTracker Design Tokens & Self-Hosted Font Faces
- * Source of truth: docs/redesign/SPEC.md
+ * Documented in: DESIGN.md (root) & docs/redesign/SPEC.md
+ * Architecture: Primitive -> Semantic -> Component / Auth Scope
  */
 
 /* ==========================================================================
@@ -54,16 +55,21 @@
   --ink: #1F1B16;
   --ink-2: #5C554B;
   --ink-3: #766E62;
-  --accent: #2A4FD6;
-  --accent-tint: #E6EBFB;
+  --accent: #0B5939;
+  --accent-hover: #0E472E;
+  --accent-ink: #FBFAF7;
+  --accent-tint: #E1F2E7;
+  --accent-link: #055637;
   --income: #2E7D5B;
   --income-tint: #E4F2EA;
   --warning: #9A6700;
   --warning-tint: #F6E8C8;
   --danger: #B3261E;
+  --danger-ink: #B3261E;
   --danger-tint: #F8E1DE;
 
   /* Category Badge Color Pairs (SPEC Section 3) */
+  --cat-pill-border: transparent;
   --cat-terracotta-tint: #F3DCD2;
   --cat-terracotta-ink: #8A3A1F;
   --cat-olive-tint: #E8EBCF;
@@ -137,6 +143,8 @@
   --gutter-desktop: 24px;
   --gutter-mobile: 16px;
   --nav-rail-width: 232px;
+  --auth-card-max-width: 960px;
+  --auth-form-max-width: 360px;
 
   /* ==========================================================================
      Motion System (SPEC Section 4)
@@ -149,6 +157,27 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ==========================================================================
+     Auth Surface Semantic Palette (OKLCH, in-gamut sRGB, WCAG AA >= 4.5:1)
+     Deep forest-charcoal brand panel + crisp white form panel on warm parchment
+     ========================================================================== */
+  --auth-brand-bg: oklch(0.245 0.026 160);         /* #15241C - deep forest-charcoal */
+  --auth-brand-wave-1: oklch(0.285 0.03 158);      /* #1D2F24 */
+  --auth-brand-wave-2: oklch(0.215 0.024 162);     /* #0F1D16 */
+  --auth-brand-border: oklch(0.35 0.025 160);      /* #2F3F36 */
+  --auth-brand-ink: oklch(0.965 0.008 88);         /* #F6F3ED - 14.5:1 on brand-bg */
+  --auth-brand-ink-muted: oklch(0.81 0.018 152);   /* #B9C4BB - 9.0:1 on brand-bg */
+  --auth-brand-icon: oklch(0.75 0.095 156);        /* #7AC095 - 7.5:1 on brand-bg */
+  --auth-brand-mark-bg: oklch(0.35 0.062 160);     /* #18442F - 9.9:1 with brand-ink */
+  --auth-brand-card-bg: oklch(0.285 0.030 160);    /* #1D2F25 - 12.8:1 with brand-ink */
+
+  --auth-accent: oklch(0.41 0.088 160);            /* #0B5939 - botanical pine CTA */
+  --auth-accent-hover: oklch(0.355 0.072 160);     /* #0E472E - hover state */
+  --auth-accent-ink: oklch(0.985 0.004 90);        /* #FBFAF7 - 8.1:1 on auth-accent */
+  --auth-accent-tint: oklch(0.945 0.022 158);      /* #E1F2E7 - 14.7:1 with --ink */
+  --auth-link: oklch(0.40 0.088 160);              /* #055637 - 8.8:1 on --surface */
+  --auth-focus-ring: oklch(0.41 0.088 160);        /* matches --auth-accent */
 }
 
 /* ==========================================================================
@@ -160,39 +189,62 @@
   --surface: #1E1A17;
   --surface-2: #2B2622;
   --line: #3D3630;
-  --line-strong: #544B43;
+  --line-strong: #70675D;
   --ink: #F7F4EE;
   --ink-2: #C4BCB1;
   --ink-3: #948A7D;
-  --accent: #5D7FF2;
-  --accent-tint: #1F284D;
+  --accent: #72BA91;
+  --accent-hover: #81CAA0;
+  --accent-ink: #08150E;
+  --accent-tint: #162C20;
+  --accent-link: #7FC39B;
   --income: #3E9E73;
   --income-tint: #163626;
   --warning: #D99B26;
   --warning-tint: #3D2B09;
   --danger: #E8564D;
+  --danger-ink: #F7948E;
   --danger-tint: #421815;
 
-  /* Category Badges (Dark Mode Contrast) */
-  --cat-terracotta-tint: #4A2218;
-  --cat-terracotta-ink: #F5A894;
-  --cat-olive-tint: #323814;
-  --cat-olive-ink: #CFDC7E;
-  --cat-teal-tint: #143834;
-  --cat-teal-ink: #79D3CA;
-  --cat-rose-tint: #4A1B29;
-  --cat-rose-ink: #F596B2;
-  --cat-sand-tint: #3D3010;
-  --cat-sand-ink: #F0CE7A;
-  --cat-sky-tint: #16324D;
-  --cat-sky-ink: #8EC0F2;
-  --cat-moss-tint: #1B3B1E;
-  --cat-moss-ink: #89D990;
-  --cat-slate-tint: #262C36;
-  --cat-slate-ink: #B0BCCC;
+  /* Category Badges (Dark Mode Translucent Tinted Surfaces, WCAG AA >= 4.5:1) */
+  --cat-pill-border: rgba(247, 244, 238, 0.10);
+  --cat-terracotta-tint: rgba(245, 168, 148, 0.14);
+  --cat-terracotta-ink: #F5B2A0;
+  --cat-olive-tint: rgba(207, 220, 126, 0.14);
+  --cat-olive-ink: #D4E08A;
+  --cat-teal-tint: rgba(121, 211, 202, 0.14);
+  --cat-teal-ink: #84DAD1;
+  --cat-rose-tint: rgba(245, 150, 178, 0.14);
+  --cat-rose-ink: #F7A3BC;
+  --cat-sand-tint: rgba(240, 206, 122, 0.14);
+  --cat-sand-ink: #F2D388;
+  --cat-sky-tint: rgba(142, 192, 242, 0.14);
+  --cat-sky-ink: #9AC7F5;
+  --cat-moss-tint: rgba(137, 217, 144, 0.14);
+  --cat-moss-ink: #95DF9C;
+  --cat-slate-tint: rgba(176, 188, 204, 0.14);
+  --cat-slate-ink: #BCC7D6;
 
   /* Shadows (Dark Mode Depth) */
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 1px rgba(0, 0, 0, 0.2);
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.4);
+
+  /* Auth Surface Semantic Palette (Dark Mode OKLCH, WCAG AA >= 4.5:1) */
+  --auth-brand-bg: oklch(0.225 0.024 160);         /* #121F18 */
+  --auth-brand-wave-1: oklch(0.265 0.028 158);     /* #192920 */
+  --auth-brand-wave-2: oklch(0.195 0.02 162);      /* #0C1812 */
+  --auth-brand-border: oklch(0.33 0.024 160);      /* #2B3931 */
+  --auth-brand-ink: oklch(0.96 0.008 88);          /* #F4F2EC - 15.1:1 on brand-bg */
+  --auth-brand-ink-muted: oklch(0.79 0.018 152);   /* #B2BEB5 - 8.9:1 on brand-bg */
+  --auth-brand-icon: oklch(0.75 0.095 156);        /* #7AC095 - 8.0:1 on brand-bg */
+  --auth-brand-mark-bg: oklch(0.33 0.058 160);     /* #153E2B - 10.6:1 with brand-ink */
+  --auth-brand-card-bg: oklch(0.265 0.028 160);    /* #192A21 */
+
+  --auth-accent: oklch(0.73 0.095 158);            /* #72BA91 */
+  --auth-accent-hover: oklch(0.78 0.095 158);      /* #81CAA0 */
+  --auth-accent-ink: oklch(0.18 0.024 160);        /* #08150E - 8.2:1 on auth-accent */
+  --auth-accent-tint: oklch(0.27 0.036 160);       /* #162C20 - 13.5:1 with --ink */
+  --auth-link: oklch(0.76 0.09 158);               /* #7FC39B - 8.4:1 on --surface */
+  --auth-focus-ring: oklch(0.73 0.095 158);        /* matches --auth-accent */
 }

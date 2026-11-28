@@ -72,9 +72,18 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     setCurrentTabState(tab);
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
-      if (searchParams.has('redirect')) {
+      const hadRedirectParam = searchParams.has('redirect');
+      if (hadRedirectParam) {
         searchParams.delete('redirect');
       }
+      const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
+      const cleanHash = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+      const onLoginPath =
+        cleanPath === '/login' ||
+        cleanPath === '/signin' ||
+        cleanHash === 'login' ||
+        cleanHash === 'signin';
+      const shouldReplace = onLoginPath || hadRedirectParam;
 
       // If query-based tab parameter is in use, update it
       if (searchParams.has('tab')) {
@@ -94,7 +103,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
         const qs = searchParams.toString();
         const target = qs ? `/?${qs}` : '/';
         try {
-          window.history.pushState({}, '', target);
+          if (shouldReplace) {
+            window.history.replaceState({}, '', target);
+          } else {
+            window.history.pushState({}, '', target);
+          }
         } catch {
           window.location.hash = tab === 'dashboard' ? '' : tab;
         }
@@ -114,7 +127,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
 
       if (window.location.pathname !== targetPath || window.location.search !== (qs ? `?${qs}` : '')) {
         try {
-          window.history.pushState({}, '', target);
+          if (shouldReplace) {
+            window.history.replaceState({}, '', target);
+          } else {
+            window.history.pushState({}, '', target);
+          }
         } catch {
           window.location.hash = tab === 'dashboard' ? '' : tab;
         }
@@ -1200,8 +1217,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
           amountPaise: rupeesToPaise(newPlan.amount),
           type: newPlan.type,
           category: newPlan.category,
-          paymentMethod: newPlan.paymentMethod,
           day: newPlan.day,
+          description: newPlan.description || '',
           active: true,
         },
         entityType: 'autopay',
@@ -1215,13 +1232,19 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       }
       return true;
     },
-    [user, autopays, refreshQueueCount, triggerDrain],
+    [user, autopays, refreshQueueCount, triggerDrain, showToast],
   );
 
   // Autopay: Delete
   const deleteAutopay = useCallback(
     async (id: string): Promise<boolean> => {
       if (!user) return false;
+
+      if (user.uid === 'demo_user_visitor') {
+        setAutopays((prev) => prev.filter((a) => a.id !== id));
+        showToast('Autopay deleted (Demo Mode - session only)', 'info');
+        return true;
+      }
 
       const updated = autopays.filter((a) => a.id !== id);
       setAutopays(updated);
@@ -1243,7 +1266,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       }
       return true;
     },
-    [user, autopays, refreshQueueCount, triggerDrain],
+    [user, autopays, refreshQueueCount, triggerDrain, showToast],
   );
 
   // Autopay: Toggle
@@ -1254,6 +1277,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       const target = autopays.find((a) => a.id === id);
       if (!target) return false;
       const newActive = target.active === false;
+
+      if (user.uid === 'demo_user_visitor') {
+        setAutopays((prev) => prev.map((a) => (a.id === id ? { ...a, active: newActive } : a)));
+        return true;
+      }
 
       const updated = autopays.map((a) => (a.id === id ? { ...a, active: newActive } : a));
       setAutopays(updated);
@@ -1284,6 +1312,12 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     async (id: string, updates: Partial<AutopayPlan>): Promise<boolean> => {
       if (!user) return false;
 
+      if (user.uid === 'demo_user_visitor') {
+        setAutopays((prev) => prev.map((a) => (a.id === id ? { ...a, ...updates } : a)));
+        showToast('Autopay updated (Demo Mode - session only)', 'success');
+        return true;
+      }
+
       const updated = autopays.map((a) => (a.id === id ? { ...a, ...updates } : a));
       setAutopays(updated);
       syncQueue.setCachedData('autopays', updated);
@@ -1295,6 +1329,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       if (updates.day !== undefined) body.day = updates.day;
       if (updates.type !== undefined) body.type = updates.type;
       if (updates.category !== undefined) body.category = updates.category;
+      if (updates.description !== undefined) body.description = updates.description;
       if (updates.active !== undefined) body.active = updates.active;
 
       await syncQueue.enqueue({
@@ -1313,7 +1348,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       }
       return true;
     },
-    [user, autopays, refreshQueueCount, triggerDrain],
+    [user, autopays, refreshQueueCount, triggerDrain, showToast],
   );
 
   // Budget: Update

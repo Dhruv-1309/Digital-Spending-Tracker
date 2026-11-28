@@ -13,7 +13,7 @@ export default defineConfig({
     process.env.ANALYZE === 'true' &&
       visualizer({
         filename: '../../docs/bundle-stats.html',
-        title: 'MoneyTracker Production Bundle Visualizer',
+        title: 'PocketLog Production Bundle Visualizer',
         template: 'treemap',
         gzipSize: true,
         brotliSize: true,

@@ -16,7 +16,7 @@ import { ProfileModal } from '../profile/ProfileModal';
 import type { UserProfile, Transaction, AutopayPlan, BudgetGoal, ToastItem } from '../../types';
 
 export type AuditScreen = 'dashboard' | 'transactions' | 'autopay' | 'analytics' | 'add-transaction' | 'auth' | 'profile';
-export type AuditState = 'loading' | 'empty' | 'error' | 'populated';
+export type AuditState = 'loading' | 'empty' | 'error' | 'populated' | 'worst';
 
 const mockUser: UserProfile = {
   uid: 'usr_audit_123',
@@ -27,6 +27,66 @@ const mockUser: UserProfile = {
   lastSignIn: '2026-11-02T18:00:00.000Z',
   hasPassword: true,
 };
+
+const worstCaseUser: UserProfile = {
+  uid: 'usr_audit_worst',
+  email: 'bartholomew.fitzgerald@northwind-industries-holdings.example.com',
+  displayName: 'Aleksandra Wiśniewska-Kowalczyk',
+  authMethod: 'password',
+  createdAt: '2026-01-15T10:00:00.000Z',
+  lastSignIn: '2026-11-02T18:00:00.000Z',
+  hasPassword: true,
+};
+
+const todayIso = new Date().toISOString().split('T')[0];
+
+const worstCaseTransactions: Transaction[] = [
+  {
+    id: 'tx_w1',
+    type: 'income',
+    amount: 12345678.9,
+    category: 'Senior Executive Consulting & Retainer',
+    paymentMethod: 'bank_transfer',
+    description: 'Q4 Settlement — Aleksandra Wiśniewska-Kowalczyk (Northwind Holdings)',
+    date: todayIso,
+  },
+  {
+    id: 'tx_w2',
+    type: 'expense',
+    amount: 987654.25,
+    category: 'Benachrichtigungseinstellungen',
+    paymentMethod: 'credit_card',
+    description: '👩🏽‍💻 Priya — Paramètres de confidentialité et de sécurité <script>alert(1)</script>',
+    date: todayIso,
+  },
+  {
+    id: 'tx_w3',
+    type: 'expense',
+    amount: 145000.5,
+    category: 'Food & Dining',
+    paymentMethod: 'upi',
+    description: 'نور الهدى عبد الرحمن — Offsite Team Dinner',
+    date: todayIso,
+  },
+  {
+    id: 'tx_w4',
+    type: 'expense',
+    amount: 1,
+    category: 'J',
+    paymentMethod: 'cash',
+    description: 'Đặng Thị Ngọc Hân',
+    date: todayIso,
+  },
+  {
+    id: 'tx_w5',
+    type: 'expense',
+    amount: 42.5,
+    category: 'Utilities',
+    paymentMethod: 'net_banking',
+    description: 'Q3 Board Deck — FINAL (revised) v12 [approved by legal].pdf',
+    date: todayIso,
+  },
+];
 
 const mockTransactions: Transaction[] = [
   {
@@ -79,6 +139,16 @@ const mockTransactions: Transaction[] = [
 const mockAutopays: AutopayPlan[] = [
   {
     id: 'ap_1',
+    name: 'Monthly Salary',
+    amount: 125000,
+    type: 'income',
+    category: 'Salary',
+    day: 1,
+    active: true,
+    description: 'Primary employer direct deposit',
+  },
+  {
+    id: 'ap_2',
     name: 'Broadband Internet',
     amount: 1999,
     type: 'expense',
@@ -88,23 +158,64 @@ const mockAutopays: AutopayPlan[] = [
     description: 'High-speed gigabit fiber connection',
   },
   {
-    id: 'ap_2',
+    id: 'ap_3',
     name: 'Netflix 4K Premium',
     amount: 649,
     type: 'expense',
-    category: 'Entertainment',
+    category: 'Subscriptions',
     day: 15,
     active: true,
   },
   {
-    id: 'ap_3',
+    id: 'ap_4',
     name: 'Health Club Gym Membership',
     amount: 3500,
     type: 'expense',
-    category: 'Health',
-    day: 1,
+    category: 'Healthcare',
+    day: 31,
     active: false,
     description: 'Monthly gym subscription',
+  },
+];
+
+const worstCaseAutopays: AutopayPlan[] = [
+  {
+    id: 'ap_w1',
+    name: 'Aleksandra Wiśniewska-Kowalczyk — Northwind Enterprise Cloud Infrastructure Retainer',
+    amount: 12345678.9,
+    type: 'income',
+    category: 'Senior Executive Consulting & Retainer',
+    day: 1,
+    active: true,
+    description: 'Quarterly split monthly disbursement & <script>alert(1)</script> check',
+  },
+  {
+    id: 'ap_w2',
+    name: 'Benachrichtigungseinstellungen',
+    amount: 987654.25,
+    type: 'expense',
+    category: 'Paramètres de confidentialité et de sécurité',
+    day: 31,
+    active: true,
+    description: 'Đặng Thị Ngọc Hân — Unbreakable compound title & diacritics test',
+  },
+  {
+    id: 'ap_w3',
+    name: 'نور الهدى عبد الرحمن',
+    amount: 149.5,
+    type: 'expense',
+    category: 'Subscriptions',
+    day: new Date().getDate(),
+    active: true,
+  },
+  {
+    id: 'ap_w4',
+    name: 'J',
+    amount: 1,
+    type: 'expense',
+    category: 'Utilities',
+    day: 18,
+    active: false,
   },
 ];
 
@@ -148,7 +259,7 @@ export function StateAuditDevPage() {
   }, []);
 
   const authValue: AuthContextValue = {
-    user: screen === 'auth' ? null : mockUser,
+    user: screen === 'auth' ? null : state === 'worst' ? worstCaseUser : mockUser,
     loading: screen === 'auth' && state === 'loading',
     signInWithEmail: async () => {},
     signInWithGoogle: async () => {},
@@ -229,16 +340,31 @@ export function StateAuditDevPage() {
         window.location.hash = `#audit?screen=${tab}&state=${state}&sidebar=${sidebarMode}`;
       }
     },
-    transactions: state === 'empty' ? [] : mockTransactions,
+    transactions:
+      state === 'empty'
+        ? []
+        : state === 'worst'
+        ? worstCaseTransactions
+        : mockTransactions,
     categories: {
       income: ['Salary', 'Investments', 'Freelance'],
       expense: ['Groceries', 'Food & Dining', 'Utilities', 'Shopping', 'Entertainment', 'Transport'],
     },
     approvedAnomalies: [],
-    autopays: state === 'empty' ? [] : mockAutopays,
-    budgetGoal: mockBudget,
+    autopays:
+      state === 'empty'
+        ? []
+        : state === 'worst'
+          ? worstCaseAutopays
+          : mockAutopays,
+    budgetGoal:
+      state === 'worst'
+        ? { monthlyExpenseLimit: 500000, thresholdPercent: 80 }
+        : mockBudget,
     isOnline: state !== 'error',
     isLoading: state === 'loading',
+    loadError: state === 'error' ? 'Unable to reach the ledger API. Please retry.' : null,
+    refreshData: async () => {},
     pendingSyncCount: 0,
     addTransaction: async () => true,
     deleteTransaction: async () => true,
@@ -252,8 +378,21 @@ export function StateAuditDevPage() {
     updateBudgetGoal: async () => true,
   };
 
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState(52);
+
+  useEffect(() => {
+    const el = toolbarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => setToolbarHeight(el.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const screens: AuditScreen[] = ['dashboard', 'transactions', 'autopay', 'analytics', 'add-transaction', 'auth', 'profile'];
-  const states: AuditState[] = ['populated', 'loading', 'empty', 'error'];
+  const states: AuditState[] = ['populated', 'worst', 'loading', 'empty', 'error'];
 
   return (
     <AuthContext.Provider value={authValue}>
@@ -264,15 +403,16 @@ export function StateAuditDevPage() {
             <ConfirmModal />
             <div
               className="min-h-screen bg-bg text-ink flex flex-col"
-              style={{ '--shell-top-offset': '37px' } as React.CSSProperties}
+              style={{ '--shell-top-offset': `${toolbarHeight}px` } as React.CSSProperties}
             >
               {/* Dev Toolbar */}
               <div
                 id="auditToolbar"
+                ref={toolbarRef}
                 className="sticky top-0 z-50 bg-surface border-b border-line px-3 sm:px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs max-w-full overflow-hidden"
               >
                 <div className="flex items-center gap-2 max-w-full overflow-x-auto pb-0.5 min-w-0 w-full sm:w-auto">
-                  <span className="font-semibold text-accent uppercase tracking-wider shrink-0">State Audit:</span>
+                  <span className="font-semibold text-[var(--accent-link)] uppercase tracking-wider shrink-0">State Audit:</span>
                   <div className="flex items-center gap-1 bg-surface-2 p-1 rounded-btn shrink-0">
                     {screens.map((s) => (
                       <button
@@ -283,7 +423,7 @@ export function StateAuditDevPage() {
                           window.location.hash = `#audit?screen=${s}&state=${state}&sidebar=${sidebarMode}`;
                         }}
                         className={`px-2.5 py-1 rounded-chip font-medium capitalize transition-colors shrink-0 ${
-                          screen === s ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink'
+                          screen === s ? 'bg-accent text-[var(--accent-ink)]' : 'text-ink-2 hover:text-ink'
                         }`}
                       >
                         {s}
@@ -304,10 +444,10 @@ export function StateAuditDevPage() {
                           window.location.hash = `#audit?screen=${screen}&state=${st}&sidebar=${sidebarMode}`;
                         }}
                         className={`px-2.5 py-1 rounded-chip font-medium capitalize transition-colors shrink-0 ${
-                          state === st ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink'
+                          state === st ? 'bg-accent text-[var(--accent-ink)]' : 'text-ink-2 hover:text-ink'
                         }`}
                       >
-                        {st}
+                        {st === 'worst' ? 'Worst case' : st}
                       </button>
                     ))}
                   </div>
@@ -322,7 +462,7 @@ export function StateAuditDevPage() {
                         window.location.hash = `#audit?screen=${screen}&state=${state}&sidebar=expanded`;
                       }}
                       className={`px-2.5 py-1 rounded-chip font-medium capitalize transition-colors shrink-0 ${
-                        sidebarMode === 'expanded' ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink'
+                        sidebarMode === 'expanded' ? 'bg-accent text-[var(--accent-ink)]' : 'text-ink-2 hover:text-ink'
                       }`}
                     >
                       Open
@@ -334,7 +474,7 @@ export function StateAuditDevPage() {
                         window.location.hash = `#audit?screen=${screen}&state=${state}&sidebar=collapsed`;
                       }}
                       className={`px-2.5 py-1 rounded-chip font-medium capitalize transition-colors shrink-0 ${
-                        sidebarMode === 'collapsed' ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink'
+                        sidebarMode === 'collapsed' ? 'bg-accent text-[var(--accent-ink)]' : 'text-ink-2 hover:text-ink'
                       }`}
                     >
                       Closed
@@ -343,7 +483,7 @@ export function StateAuditDevPage() {
 
                   <a
                     href="#design"
-                    className="ml-auto sm:ml-2 text-accent hover:underline font-medium shrink-0"
+                    className="ml-auto sm:ml-2 text-[var(--accent-link)] hover:underline font-medium shrink-0"
                   >
                     Tokens &rarr;
                   </a>

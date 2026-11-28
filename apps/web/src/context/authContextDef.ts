@@ -5,6 +5,11 @@ export interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   isDemoMode?: boolean;
+  sessionExpiredNotice?: string | null;
+  clearSessionExpiredNotice?: () => void;
+  pending2FAEmail?: string | null;
+  complete2FAVerification?: (code: string) => Promise<void>;
+  cancel2FAVerification?: () => Promise<void>;
   enterDemoMode?: () => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string, turnstileToken?: string) => Promise<void>;

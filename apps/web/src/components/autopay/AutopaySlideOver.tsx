@@ -5,45 +5,48 @@ import { useTracker } from '../../hooks/useTracker';
 import { useToast } from '../../hooks/useToast';
 import { AmountInput } from '../ui/AmountInput';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { Dropdown } from '../ui/Dropdown';
+import { CreatableCombobox } from '../ui/CreatableCombobox';
 import { TextInput } from '../ui/TextInput';
 import { DayOfMonthPicker } from '../ui/DayOfMonthPicker';
 import { Button } from '../ui/Button';
-import { XIcon, PlusIcon } from '../icons';
-import { getAllCategories } from '../../lib/categories';
+import { XIcon } from '../icons';
+import { getAllCategories, CATEGORY_ALIASES } from '../../lib/categories';
 import { validateAutopayForm } from '../../lib/validation';
 import { toUserFriendlyError } from '../../lib/errorMessages';
 import { containsMathExpression, evaluateMathExpression } from '@moneytracker/shared';
-import { EASING } from '../../ui/motion';
-import type { TransactionType } from '../../types';
+import { EASING, useReducedMotion } from '../../ui/motion';
+import type { AutopayPlan, TransactionType } from '../../types';
 
 export interface AutopaySlideOverProps {
   isOpen: boolean;
   onClose: () => void;
+  initialData?: AutopayPlan | null;
   triggerElement?: HTMLElement | null;
   onSuccess?: () => void;
 }
 
 /**
- * Add Recurring Autopay Plan Form (SPEC Section 5 & 6, Prompt Item 4)
- * - Desktop: slide-over panel from the right
- * - Phones (<641px): bottom sheet
- * - Primitives: AmountInput, SegmentedControl (Income/Expense), Dropdown (category),
- *   TextInput (name, description), DayOfMonthPicker (1-31 + Last Day toggle)
- * - Submits on Enter
- * - Field validation on blur
- * - Escape and backdrop click close it
- * - Focus is trapped and returns to the trigger
+ * Add & Edit Recurring Autopay Plan Drawer
+ * - Desktop (>= 641px): full-height right slide-over drawer (h-full flex flex-col)
+ *   with sticky header, scrollable body, and footer pinned to the bottom.
+ * - Phones (< 641px): bottom sheet with grab handle.
+ * - Follows /add-transaction standards: full-width grid-cols-2 Expense | Income toggle,
+ *   zero floating red *, ₹ 0.00 tabular-nums AmountInput, CreatableCombobox with
+ *   single-active-popover coordination alongside DayOfMonthPicker, and dynamic labels
+ *   (Deduction Day <-> Credit Day, Save Recurring Expense <-> Save Recurring Income).
  */
 export function AutopaySlideOver({
   isOpen,
   onClose,
+  initialData = null,
   triggerElement,
   onSuccess,
 }: AutopaySlideOverProps) {
-  const { categories, addAutopay } = useTracker();
+  const { categories, addAutopay, updateAutopay, addCustomCategory } = useTracker();
   const { showToast } = useToast();
+  const shouldReduceMotion = useReducedMotion();
 
+  const isEdit = Boolean(initialData);
   const panelRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -55,8 +58,15 @@ export function AutopaySlideOver({
   const [category, setCategory] = useState('');
   const [day, setDay] = useState<number | string>('');
   const [description, setDescription] = useState('');
+  const [openPopover, setOpenPopover] = useState<'category' | 'day' | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const openPopoverRef = useRef(openPopover);
+  useEffect(() => {
+    openPopoverRef.current = openPopover;
+  }, [openPopover]);
 
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 641;
 
@@ -67,19 +77,48 @@ export function AutopaySlideOver({
     }
   }, [isOpen, triggerElement]);
 
-  // Reset form state when opening
+  // Initialize or reset form state when opening or changing initialData
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setOpenPopover(null);
+      return;
+    }
 
-    setName('');
-    setAmountStr('');
-    setNumericAmount(0);
-    setType('expense');
-    setCategory('');
-    setDay('');
-    setDescription('');
+    if (initialData) {
+      setName(initialData.name);
+      setAmountStr(initialData.amount.toFixed(2));
+      setNumericAmount(initialData.amount);
+      setType(initialData.type);
+      setCategory(initialData.category);
+      setDay(initialData.day === 31 ? 'last' : initialData.day);
+      setDescription(initialData.description || '');
+    } else {
+      setName('');
+      setAmountStr('');
+      setNumericAmount(0);
+      setType('expense');
+      setCategory('');
+      setDay('');
+      setDescription('');
+    }
+    setOpenPopover(null);
     setErrors({});
-  }, [isOpen]);
+    setHasSubmitted(false);
+  }, [isOpen, initialData]);
+
+  // Return focus to trigger on close
+  const handleClose = useCallback(() => {
+    setOpenPopover(null);
+    onClose();
+    setTimeout(() => {
+      triggerRef.current?.focus();
+    }, 50);
+  }, [onClose]);
+
+  const handleCloseRef = useRef(handleClose);
+  useEffect(() => {
+    handleCloseRef.current = handleClose;
+  }, [handleClose]);
 
   // Focus trap and auto-focus first input
   useEffect(() => {
@@ -91,8 +130,12 @@ export function AutopaySlideOver({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (openPopoverRef.current !== null) {
+          // Let active popover handle Escape first
+          return;
+        }
         e.preventDefault();
-        onClose();
+        handleCloseRef.current();
         return;
       }
 
@@ -120,15 +163,7 @@ export function AutopaySlideOver({
       clearTimeout(timer);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
-
-  // Return focus to trigger on close
-  const handleClose = useCallback(() => {
-    onClose();
-    setTimeout(() => {
-      triggerRef.current?.focus();
-    }, 50);
-  }, [onClose]);
+  }, [isOpen]);
 
   // Available categories for selected type
   const availableCategories = useMemo(() => {
@@ -141,9 +176,40 @@ export function AutopaySlideOver({
   const handleTypeChange = (newTypeStr: string) => {
     const newType = newTypeStr as TransactionType;
     setType(newType);
-    setCategory('');
-    setErrors((prev) => ({ ...prev, type: '', category: '' }));
+    setOpenPopover(null);
+
+    const nextTypeCategories = getAllCategories(categories, newType);
+    if (!nextTypeCategories.includes(category)) {
+      setCategory('');
+    }
+
+    if (!hasSubmitted) {
+      setErrors({});
+    } else {
+      setErrors((prev) => ({ ...prev, type: '', category: '' }));
+    }
   };
+
+  const handleCreateCategory = useCallback(
+    async (newCategoryName: string) => {
+      const trimmed = newCategoryName.trim();
+      if (!trimmed) {
+        showToast('Please enter a category name.', 'warning');
+        return false;
+      }
+
+      const success = await addCustomCategory(type, trimmed);
+      if (success) {
+        setCategory(trimmed);
+        setErrors((prev) => ({ ...prev, category: '' }));
+        showToast(`Category "${trimmed}" added successfully.`, 'success');
+        return true;
+      }
+      showToast(`Category "${trimmed}" already exists.`, 'info');
+      return false;
+    },
+    [addCustomCategory, type, showToast],
+  );
 
   // Field-level validation on blur
   const validateField = (
@@ -178,6 +244,8 @@ export function AutopaySlideOver({
   // Submit handler
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    setHasSubmitted(true);
+    setOpenPopover(null);
 
     let finalAmount = numericAmount;
     if (containsMathExpression(amountStr)) {
@@ -209,33 +277,72 @@ export function AutopaySlideOver({
 
     try {
       setIsSubmitting(true);
-      const saved = await addAutopay({
-        name: name.trim(),
-        amount: finalAmount,
-        type,
-        category,
-        day: normalizedDay,
-        description: description.trim() || undefined,
-        active: true,
-      });
+      const trimmedName = name.trim();
+      const trimmedDesc = description.trim();
 
-      showToast(
-        saved
-          ? 'Autopay added and synced successfully.'
-          : 'Autopay added locally. Cloud sync will retry automatically.',
-        saved ? 'success' : 'warning',
-      );
+      if (isEdit && initialData && updateAutopay) {
+        const saved = await updateAutopay(initialData.id, {
+          name: trimmedName,
+          amount: finalAmount,
+          type,
+          category,
+          day: normalizedDay,
+          description: trimmedDesc,
+        });
+
+        showToast(
+          saved
+            ? 'Recurring plan updated successfully.'
+            : 'Recurring plan updated locally. Cloud sync will retry automatically.',
+          saved ? 'success' : 'warning',
+        );
+      } else {
+        const saved = await addAutopay({
+          name: trimmedName,
+          amount: finalAmount,
+          type,
+          category,
+          day: normalizedDay,
+          description: trimmedDesc || undefined,
+          active: true,
+        });
+
+        showToast(
+          saved
+            ? 'Autopay added and synced successfully.'
+            : 'Autopay added locally. Cloud sync will retry automatically.',
+          saved ? 'success' : 'warning',
+        );
+      }
 
       onSuccess?.();
       handleClose();
     } catch (err: unknown) {
-      showToast(toUserFriendlyError(err, 'Failed to add recurring plan. Please try again.'), 'error');
+      showToast(
+        toUserFriendlyError(
+          err,
+          isEdit
+            ? 'Failed to update recurring plan. Please try again.'
+            : 'Failed to add recurring plan. Please try again.',
+        ),
+        'error',
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   if (typeof document === 'undefined') return null;
+
+  const isIncome = type === 'income';
+  const dayLabel = isIncome ? 'Credit Day' : 'Deduction Day';
+  const submitLabel = isEdit
+    ? isIncome
+      ? 'Update Recurring Income'
+      : 'Update Recurring Expense'
+    : isIncome
+      ? 'Save Recurring Income'
+      : 'Save Recurring Expense';
 
   return createPortal(
     <AnimatePresence>
@@ -250,29 +357,33 @@ export function AutopaySlideOver({
           <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.16, ease: EASING.out } }}
             transition={{ duration: 0.2, ease: EASING.standard }}
             onClick={handleClose}
             className="fixed inset-0 bg-ink/40 backdrop-blur-sm"
             aria-hidden="true"
           />
 
-          {/* Unified Responsive Panel: Slide-over on Desktop, Bottom Sheet on Phones */}
+          {/* Full-height Right Slide-Over Drawer on >= sm, Bottom Sheet on < sm */}
           <m.div
             ref={panelRef}
-            initial={isMobile ? { y: '100%' } : { x: '100%' }}
-            animate={isMobile ? { y: 0 } : { x: 0 }}
-            exit={isMobile ? { y: '100%' } : { x: '100%' }}
-            transition={{ duration: 0.32, ease: EASING.out }}
-            className={`fixed inset-x-0 bottom-0 max-h-[92vh] rounded-t-card sm:inset-y-0 sm:right-0 sm:left-auto sm:bottom-auto sm:max-h-full sm:w-full sm:max-w-md sm:rounded-none bg-surface shadow-3 flex flex-col border-t sm:border-t-0 sm:border-l border-line z-[60] overflow-hidden ${
-              type === 'income' ? 'sm:border-l-income' : ''
-            }`}
+            initial={shouldReduceMotion ? { opacity: 0 } : isMobile ? { y: '100%' } : { x: '100%' }}
+            animate={shouldReduceMotion ? { opacity: 1 } : isMobile ? { y: 0 } : { x: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0, transition: { duration: 0.12 } }
+                : isMobile
+                  ? { y: '100%', transition: { duration: 0.2, ease: EASING.in } }
+                  : { x: '100%', transition: { duration: 0.2, ease: EASING.in } }
+            }
+            transition={{ duration: 0.26, ease: EASING.drawer }}
+            className="fixed inset-x-0 bottom-0 max-h-[92dvh] rounded-t-card sm:inset-y-0 sm:right-0 sm:left-auto sm:h-full sm:max-h-none sm:w-full sm:max-w-md sm:rounded-none bg-surface shadow-3 flex flex-col border-t sm:border-t-0 sm:border-l border-line z-[60] overflow-hidden"
             onKeyDown={(e: React.KeyboardEvent) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 const target = e.target as HTMLElement;
-                if (target.tagName !== 'BUTTON') {
+                if (target.tagName !== 'BUTTON' && !openPopover) {
                   e.preventDefault();
-                  handleSubmit();
+                  void handleSubmit();
                 }
               }
             }}
@@ -280,42 +391,44 @@ export function AutopaySlideOver({
             {/* Grab handle on mobile only */}
             <div className="w-12 h-1.5 bg-line-strong rounded-full mx-auto mt-2.5 mb-1 shrink-0 sm:hidden" />
 
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-line shrink-0 bg-surface">
-              <div>
+            {/* Sticky Header */}
+            <div className="sticky top-0 z-10 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-line shrink-0 bg-surface">
+              <div className="min-w-0">
                 <h2
                   id="autopay-form-title"
-                  className="font-display font-semibold text-lg sm:text-xl text-ink"
+                  className="font-display font-semibold text-lg sm:text-xl text-ink truncate"
                 >
-                  Add Recurring Plan
+                  {isEdit ? 'Edit Recurring Plan' : 'Add Recurring Plan'}
                 </h2>
-                <p className="text-xs text-ink-2 mt-0.5">
-                  Scheduled to post automatically each month
+                <p className="text-xs text-ink-2 mt-0.5 truncate">
+                  {isEdit
+                    ? 'Update amount, schedule, or category'
+                    : 'Scheduled to post automatically each month'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleClose}
                 aria-label="Close form"
-                className="p-2 rounded-btn text-ink-2 hover:text-ink hover:bg-surface-2 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-btn text-ink-2 hover:text-ink hover:bg-surface-2 transition-[color,background-color,transform] duration-fast active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent shrink-0"
               >
-                <XIcon size={20} />
+                <XIcon size={18} aria-hidden="true" />
               </button>
             </div>
 
-            {/* Form Content - Scrollable */}
+            {/* Scrollable Form Body */}
             <form
               id="autopayForm"
+              noValidate
               onSubmit={handleSubmit}
-              className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4"
+              className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 space-y-4"
             >
-              {/* Recurring Type Toggle (Segmented Control) */}
+              {/* Full-width grid-cols-2 Expense | Income Toggle */}
               <div>
-                <label className="text-sm font-medium text-ink block mb-1.5">
-                  Recurring Type
-                </label>
                 <SegmentedControl
                   id="autopayType"
+                  aria-label="Recurring Type"
+                  fullWidth
                   value={type}
                   onChange={handleTypeChange}
                   options={[
@@ -331,56 +444,91 @@ export function AutopaySlideOver({
                   ref={nameInputRef}
                   id="autopayName"
                   label="Payment Name"
-                  placeholder="e.g., Netflix, Spotify, Rent"
+                  hideRequiredIndicator
+                  aria-required="true"
+                  maxLength={100}
+                  placeholder={
+                    isIncome
+                      ? 'e.g., Monthly Salary, Freelance Retainer'
+                      : 'e.g., Netflix, Rent, Broadband'
+                  }
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
                     if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
                   }}
-                  onBlur={() => validateField('name', name)}
+                  onBlur={(e) => {
+                    const movingToTypeToggle = Boolean(
+                      (e.relatedTarget as HTMLElement | null)?.closest('[role="radiogroup"]'),
+                    );
+                    if (!movingToTypeToggle && (hasSubmitted || name.trim() !== '')) {
+                      validateField('name', name);
+                    }
+                  }}
                   error={errors.name}
-                  required
                 />
               </div>
 
-              {/* Amount Input */}
+              {/* Amount Input (₹ 0.00 tabular-nums, matching /add-transaction) */}
               <div>
                 <AmountInput
                   id="autopayAmount"
                   label="Amount"
+                  size="hero"
+                  hideRequiredIndicator
+                  aria-required="true"
+                  placeholder="0.00"
                   value={amountStr}
                   onChange={(formatted, numeric) => {
                     setAmountStr(formatted);
                     setNumericAmount(numeric);
                     if (errors.amount) setErrors((prev) => ({ ...prev, amount: '' }));
                   }}
-                  onBlur={() => validateField('amount', numericAmount)}
+                  onBlur={(e) => {
+                    const movingToTypeToggle = Boolean(
+                      (e.relatedTarget as HTMLElement | null)?.closest('[role="radiogroup"]'),
+                    );
+                    if (!movingToTypeToggle && (hasSubmitted || amountStr.trim() !== '')) {
+                      validateField('amount', numericAmount);
+                    }
+                  }}
                   error={errors.amount}
                 />
               </div>
 
-              {/* Category Dropdown */}
+              {/* Creatable Category Combobox (single-active-popover coordinated) */}
               <div>
-                <Dropdown
+                <CreatableCombobox
                   id="autopayCategory"
                   label="Category"
-                  placeholder="Select Category"
                   value={category}
+                  options={availableCategories}
+                  aliases={CATEGORY_ALIASES}
+                  placeholder="Search or create category"
+                  isOpen={openPopover === 'category'}
+                  onOpenChange={(open) =>
+                    setOpenPopover((prev) => (open ? 'category' : prev === 'category' ? null : prev))
+                  }
                   onChange={(val) => {
                     setCategory(val);
                     if (errors.category) setErrors((prev) => ({ ...prev, category: '' }));
                   }}
-                  options={availableCategories}
+                  onCreateOption={handleCreateCategory}
                   hasError={Boolean(errors.category)}
                   errorMessage={errors.category}
                 />
               </div>
 
-              {/* Deduction Day of Month Picker with Last Day toggle */}
+              {/* Deduction Day / Credit Day Selector (single-active-popover coordinated) */}
               <div>
                 <DayOfMonthPicker
-                  label="Deduction Day"
+                  id="autopayDay"
+                  label={dayLabel}
                   value={day}
+                  isOpen={openPopover === 'day'}
+                  onOpenChange={(open) =>
+                    setOpenPopover((prev) => (open ? 'day' : prev === 'day' ? null : prev))
+                  }
                   onChange={(val) => {
                     setDay(val);
                     if (errors.day) setErrors((prev) => ({ ...prev, day: '' }));
@@ -395,31 +543,39 @@ export function AutopaySlideOver({
                 <TextInput
                   id="autopayDescription"
                   label="Description (Optional)"
-                  placeholder="Additional details about this payment"
+                  maxLength={255}
+                  placeholder={
+                    isIncome
+                      ? 'Notes about this recurring credit'
+                      : 'Additional details about this payment'
+                  }
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
             </form>
 
-            {/* Footer */}
-            <div className="px-5 sm:px-6 py-4 border-t border-line bg-surface shrink-0 flex items-center justify-end gap-3">
+            {/* Footer pinned to bottom */}
+            <div className="px-5 sm:px-6 py-4 border-t border-line bg-surface shrink-0 flex items-center gap-3">
+              <Button
+                type="submit"
+                form="autopayForm"
+                variant="primary"
+                size="lg"
+                loading={isSubmitting}
+                className="flex-1 justify-center"
+              >
+                {submitLabel}
+              </Button>
               <Button
                 type="button"
                 variant="secondary"
+                size="lg"
                 onClick={handleClose}
                 disabled={isSubmitting}
+                className="justify-center"
               >
                 Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                onClick={handleSubmit}
-                loading={isSubmitting}
-                icon={<PlusIcon size={16} />}
-              >
-                Add Recurring Plan
               </Button>
             </div>
           </m.div>
@@ -429,4 +585,5 @@ export function AutopaySlideOver({
     document.body
   );
 }
+
 export default AutopaySlideOver;

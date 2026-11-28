@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('firebase/auth', () => ({
   getAuth: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
   createUserWithEmailAndPassword: vi.fn(),
-  GoogleAuthProvider: vi.fn(),
+  GoogleAuthProvider: vi.fn().mockImplementation(function () {
+    return { setCustomParameters: vi.fn() };
+  }),
   signInWithPopup: vi.fn(),
   signOut: vi.fn(),
   onAuthStateChanged: vi.fn(),
@@ -21,9 +23,11 @@ vi.mock('firebase/auth', () => ({
 }));
 
 const mockDeleteMe = vi.fn();
+const mockRevokeSessions = vi.fn();
 vi.mock('../services/apiClient', () => ({
   apiClient: {
     deleteMe: () => mockDeleteMe(),
+    revokeSessions: () => mockRevokeSessions(),
   },
 }));
 
@@ -56,6 +60,7 @@ import {
 import {
   signInWithEmail,
   signUpWithEmail,
+  signInWithGoogle,
   deleteUserAccount,
   signOutUser,
   resendVerificationEmail,
@@ -63,6 +68,15 @@ import {
   sendPasswordReset,
   reauthenticateCurrentUser,
 } from '../services/auth';
+import {
+  LAST_AUTH_METHOD_KEY,
+  SESSION_MAX_AGE_MS,
+  SESSION_MAX_AGE_SECONDS,
+  SESSION_STARTED_AT_KEY,
+  getLastAuthMethod,
+  isSessionExpired,
+  recordSessionStart,
+} from '../services/session';
 
 describe('authService.signInWithEmail [AUTH-1]', () => {
   beforeEach(() => {
@@ -156,26 +170,124 @@ describe('authService.deleteUserAccount [AUTH-2]', () => {
 describe('authService.signOutUser [AUTH-3]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    mockCurrentUser = { uid: 'user_123', email: 'test@example.com' };
+    mockRevokeSessions.mockResolvedValue({ revoked: true });
     mockClearAll.mockResolvedValue(undefined);
     vi.mocked(signOut).mockResolvedValue(undefined);
   });
 
-  it('purges syncQueue, local storage, session storage, and calls Firebase signOut', async () => {
+  it('purges syncQueue, local storage, session storage, revokes sessions, preserves last auth method, and calls Firebase signOut', async () => {
+    localStorage.setItem(LAST_AUTH_METHOD_KEY, 'google');
+    localStorage.setItem(SESSION_STARTED_AT_KEY, String(Date.now()));
+    localStorage.setItem('mt_sensitive_cache', 'should-be-wiped');
     const localSpy = vi.spyOn(Storage.prototype, 'clear');
 
     await signOutUser();
 
+    expect(mockRevokeSessions).toHaveBeenCalledTimes(1);
     expect(mockClearAll).toHaveBeenCalledTimes(1);
     expect(localSpy).toHaveBeenCalled();
     expect(signOut).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('mt_sensitive_cache')).toBeNull();
+    expect(localStorage.getItem(SESSION_STARTED_AT_KEY)).toBeNull();
+    expect(getLastAuthMethod()).toBe('google');
 
     localSpy.mockRestore();
   });
 });
 
-describe('authService email verification [AUTH-4]', () => {
+describe('15-day session lifetime & last auth method tracking', () => {
+  const originalFetch = globalThis.fetch;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    mockCurrentUser = null;
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true }),
+    } as Response);
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('uses an exact 15-day maximum session lifetime (1,296,000 seconds)', () => {
+    expect(SESSION_MAX_AGE_SECONDS).toBe(15 * 24 * 60 * 60);
+    expect(SESSION_MAX_AGE_MS).toBe(15 * 24 * 60 * 60 * 1000);
+  });
+
+  it('records session start and password auth method on email sign-in and sign-up', async () => {
+    vi.mocked(signInWithEmailAndPassword).mockResolvedValueOnce({} as any);
+    await signInWithEmail('valid@example.com', 'correctpass');
+
+    expect(getLastAuthMethod()).toBe('password');
+    expect(Number(localStorage.getItem(SESSION_STARTED_AT_KEY))).toBeGreaterThan(0);
+
+    localStorage.clear();
+    vi.mocked(createUserWithEmailAndPassword).mockResolvedValueOnce({
+      user: { uid: 'u2', email: 'new@example.com' },
+    } as any);
+    await signUpWithEmail('new@example.com', 'StrongPass123!');
+
+    expect(getLastAuthMethod()).toBe('password');
+    expect(Number(localStorage.getItem(SESSION_STARTED_AT_KEY))).toBeGreaterThan(0);
+  });
+
+  it('records session start and google auth method on Google sign-in', async () => {
+    const { signInWithPopup } = await import('firebase/auth');
+    vi.mocked(signInWithPopup).mockResolvedValueOnce({ user: { uid: 'g1' } } as any);
+
+    await signInWithGoogle();
+
+    expect(getLastAuthMethod()).toBe('google');
+    expect(Number(localStorage.getItem(SESSION_STARTED_AT_KEY))).toBeGreaterThan(0);
+  });
+
+  it('expires sessions once 15 days have elapsed and fails closed on tampered timestamps', () => {
+    const now = 1_800_000_000_000;
+    recordSessionStart(now - SESSION_MAX_AGE_MS + 1_000);
+    expect(isSessionExpired(now)).toBe(false);
+
+    recordSessionStart(now - SESSION_MAX_AGE_MS - 1_000);
+    expect(isSessionExpired(now)).toBe(true);
+
+    localStorage.setItem(SESSION_STARTED_AT_KEY, 'not-a-timestamp');
+    expect(isSessionExpired(now)).toBe(true);
+  });
+
+  it('ignores non-whitelisted values in moneytracker_last_auth_method', () => {
+    localStorage.setItem(LAST_AUTH_METHOD_KEY, 'user@email.com');
+    expect(getLastAuthMethod()).toBeNull();
+  });
+
+  it('triggers server-side expiration check when fallback lastSignInTime exceeds 15 days even if local key is deleted', () => {
+    const now = 1_800_000_000_000;
+    const oldSignInIso = new Date(now - SESSION_MAX_AGE_MS - 60_000).toISOString();
+    localStorage.removeItem(SESSION_STARTED_AT_KEY);
+    expect(isSessionExpired(now, oldSignInIso)).toBe(true);
+  });
+});
+
+describe('authService email verification [AUTH-4]', () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true }),
+    } as Response);
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
   });
 
   it('triggers sendEmailVerification when signing up with email', async () => {

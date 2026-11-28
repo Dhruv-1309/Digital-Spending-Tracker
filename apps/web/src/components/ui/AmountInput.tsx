@@ -3,13 +3,15 @@ import { formatIndianGrouping, parseIndianGrouping } from './formatIndianGroupin
 import { containsMathExpression, evaluateMathExpression } from '@moneytracker/shared';
 
 export interface AmountInputProps
-  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'size'> {
   value: string | number;
   onChange: (formattedValue: string, numericValue: number) => void;
   label?: string;
   error?: string;
   hasError?: boolean;
   helperText?: string;
+  size?: 'md' | 'hero';
+  hideRequiredIndicator?: boolean;
   containerClassName?: string;
 }
 
@@ -27,6 +29,8 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountInputProps>(functi
     error,
     hasError = false,
     helperText,
+    size = 'md',
+    hideRequiredIndicator = false,
     id,
     disabled = false,
     className = '',
@@ -122,11 +126,18 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountInputProps>(functi
   };
 
   const borderStyles = isInvalid
-    ? 'border-danger focus:border-danger focus:ring-danger'
-    : 'border-line-strong hover:border-ink-2 focus:border-accent focus:ring-accent';
+    ? 'border-danger focus:border-danger focus:ring-danger focus-visible:border-danger focus-visible:ring-danger'
+    : 'border-line-strong hover:border-ink-2 focus:border-accent focus:ring-accent focus-visible:border-accent focus-visible:ring-accent';
 
+  const isHero = size === 'hero';
   // Make room for the preview badge if an evaluated result is present
-  const rightPadding = mathResult?.isValid ? 'pr-28' : 'pr-3.5';
+  const rightPadding = mathResult?.isValid ? (isHero ? 'pr-32' : 'pr-28') : isHero ? 'pr-4' : 'pr-3.5';
+  const sizeInputClasses = isHero
+    ? 'h-14 sm:h-16 pl-10 sm:pl-11 text-[26px] sm:text-[30px] font-display font-semibold tracking-tight'
+    : 'h-12 pl-9 text-[20px] font-semibold';
+  const prefixClasses = isHero
+    ? 'left-4 text-2xl sm:text-[26px]'
+    : 'left-3.5 text-xl';
 
   return (
     <div className={`flex flex-col gap-1.5 w-full ${containerClassName}`}>
@@ -136,14 +147,14 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountInputProps>(functi
           className="text-sm font-medium text-ink select-none flex items-center justify-between"
         >
           <span>{label}</span>
-          {props.required && <span className="text-danger text-xs">*</span>}
+          {props.required && !hideRequiredIndicator && <span className="text-danger text-xs">*</span>}
         </label>
       )}
 
       <div
         className={`relative flex items-center w-full transition-transform ${isInvalid ? 'animate-shake' : ''}`}
       >
-        <div className="absolute left-3.5 flex items-center pointer-events-none text-ink-2 font-display text-xl select-none">
+        <div className={`absolute flex items-center pointer-events-none text-ink-2 font-display select-none ${prefixClasses}`}>
           ₹
         </div>
 
@@ -161,7 +172,7 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountInputProps>(functi
           onKeyDown={handleKeyDown}
           aria-invalid={isInvalid}
           aria-describedby={error ? errorId : undefined}
-          className={`h-12 w-full rounded-btn bg-surface pl-9 ${rightPadding} text-[20px] font-semibold text-ink placeholder:text-ink-3 tabular-nums border transition-[border-color,box-shadow,background-color] duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-45 disabled:cursor-not-allowed disabled:bg-surface-2 ${borderStyles} ${className}`}
+          className={`w-full rounded-btn bg-surface ${sizeInputClasses} ${rightPadding} text-ink placeholder:text-ink-3 tabular-nums border outline-none focus:outline-none transition-[border-color,box-shadow,background-color] duration-fast ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-45 disabled:cursor-not-allowed disabled:bg-surface-2 ${borderStyles} ${className}`}
           {...props}
         />
 

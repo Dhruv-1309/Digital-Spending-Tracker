@@ -58,9 +58,11 @@ export function CustomSelect({
     setIsOpen(false);
   }, []);
 
-  // Close on outside click
+  // Close on outside click (capture-phase pointerdown + click), tabbing out, or Escape
   useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
+    if (!isOpen) return;
+
+    const handleOutsidePointer = (event: Event) => {
       if (
         wrapperRef.current &&
         !wrapperRef.current.contains(event.target as Node)
@@ -69,16 +71,36 @@ export function CustomSelect({
       }
     };
 
-    if (isOpen) {
-      document.addEventListener('click', handleOutsideClick);
-    }
+    const handleFocusIn = (event: FocusEvent) => {
+      if (
+        wrapperRef.current &&
+        !wrapperRef.current.contains(event.target as Node)
+      ) {
+        closeDropdown();
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeDropdown();
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointer, { capture: true });
+    document.addEventListener('click', handleOutsidePointer, { capture: true });
+    document.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('keydown', handleEscape);
     return () => {
-      document.removeEventListener('click', handleOutsideClick);
+      document.removeEventListener('pointerdown', handleOutsidePointer, { capture: true });
+      document.removeEventListener('click', handleOutsidePointer, { capture: true });
+      document.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen, closeDropdown]);
 
-  const handleTriggerClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleTriggerClick = () => {
     if (disabled) return;
     setIsOpen((prev) => !prev);
   };

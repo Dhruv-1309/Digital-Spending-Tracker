@@ -7,6 +7,52 @@ import type {
 import { computeSha256Hex } from '@moneytracker/shared';
 import { logger } from './logger';
 
+const MAX_CSV_RECORDS = 25_000;
+const MAX_IMPORT_AMOUNT_RUPEES = 100_000_000;
+const FORMULA_TRIGGER_RE = /^[\s\u00A0\u200B-\u200F\uFEFF]*[=+\-@|\t\r\n]/;
+
+function sanitizeCsvUnquotedField(value: unknown): string {
+  const text = value == null ? '' : String(value);
+  if (FORMULA_TRIGGER_RE.test(text) || /[",\r\n]/.test(text)) {
+    return toCsvSafeValue(text);
+  }
+  return text;
+}
+
+function stripPrototypeKeys<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripPrototypeKeys(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      clean[k] = stripPrototypeKeys(v);
+    }
+    return clean as T;
+  }
+  return value;
+}
+
+function isValidCalendarDateString(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (y < 1970 || y > 2100) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function parseStrictPositiveAmount(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 && raw <= MAX_IMPORT_AMOUNT_RUPEES ? raw : null;
+  }
+  const str = String(raw ?? '').trim().replace(/,/g, '');
+  if (!/^[+-]?\d+(\.\d+)?$/.test(str)) return null;
+  const num = Math.abs(Number(str));
+  if (!Number.isFinite(num) || num <= 0 || num > MAX_IMPORT_AMOUNT_RUPEES) return null;
+  return num;
+}
+
 export function parseCsvRecords(content: string): string[][] {
   // Strip UTF-8 BOM if present (CORE-12, QA-2)
   const cleanContent = content.charCodeAt(0) === 0xFEFF ? content.slice(1) : content;
@@ -37,6 +83,9 @@ export function parseCsvRecords(content: string): string[][] {
       currentRecord.push(currentField.trim());
       currentField = '';
       if (currentRecord.length > 1 || (currentRecord.length === 1 && currentRecord[0] !== '')) {
+        if (records.length >= MAX_CSV_RECORDS) {
+          throw new Error(`CSV exceeds maximum allowed ${MAX_CSV_RECORDS} rows.`);
+        }
         records.push(currentRecord);
       }
       currentRecord = [];
@@ -48,7 +97,9 @@ export function parseCsvRecords(content: string): string[][] {
   if (currentField.length > 0 || currentRecord.length > 0) {
     currentRecord.push(currentField.trim());
     if (currentRecord.length > 1 || (currentRecord.length === 1 && currentRecord[0] !== '')) {
-      records.push(currentRecord);
+      if (records.length < MAX_CSV_RECORDS) {
+        records.push(currentRecord);
+      }
     }
   }
 
@@ -62,8 +113,8 @@ export function parseCsvLine(line: string): string[] {
 
 export function toCsvSafeValue(value: unknown): string {
   let text = value == null ? '' : String(value);
-  // Neutralize formula injection / DDE (OWASP CWE-1236):
-  if (/^[\t\r]/.test(text) || /^\s*[=+\-@]/.test(text)) {
+  // Neutralize formula injection / DDE (OWASP CWE-1236), including leading Unicode whitespace/zero-width chars:
+  if (FORMULA_TRIGGER_RE.test(text)) {
     text = `'${text}`;
   }
   return `"${text.replace(/"/g, '""')}"`;
@@ -85,14 +136,15 @@ export function exportTransactionsCsv(
     const lines = [header.join(',')];
 
     transactions.forEach((t) => {
+      const safeAmount = Number.isFinite(Number(t.amount)) ? Number(t.amount) : 0;
       lines.push(
         [
-          t.date,
-          t.type,
+          sanitizeCsvUnquotedField(t.date),
+          sanitizeCsvUnquotedField(t.type),
           toCsvSafeValue(t.category),
           toCsvSafeValue(t.description || ''),
-          t.paymentMethod || 'cash',
-          t.amount,
+          sanitizeCsvUnquotedField(t.paymentMethod || 'cash'),
+          safeAmount,
         ].join(','),
       );
     });
@@ -116,17 +168,18 @@ export function exportTransactionsCsv(
   const lines = [header.join(',')];
 
   transactions.forEach((t) => {
+    const safeAmount = Number.isFinite(Number(t.amount)) ? Number(t.amount) : 0;
     lines.push(
       [
-        t.id,
-        t.date,
-        t.type,
+        sanitizeCsvUnquotedField(t.id),
+        sanitizeCsvUnquotedField(t.date),
+        sanitizeCsvUnquotedField(t.type),
         toCsvSafeValue(t.category),
-        t.amount,
-        t.paymentMethod || 'cash',
+        safeAmount,
+        sanitizeCsvUnquotedField(t.paymentMethod || 'cash'),
         toCsvSafeValue(t.description || ''),
-        t.source || 'manual',
-        t.autopayId || '',
+        sanitizeCsvUnquotedField(t.source || 'manual'),
+        sanitizeCsvUnquotedField(t.autopayId || ''),
         t.isAnomaly ? 'yes' : 'no',
       ].join(','),
     );
@@ -233,17 +286,17 @@ export function importTransactionsFromCsv(
       ? parsedDate.toISOString().split('T')[0]
       : '';
 
-    const amountNum = Math.abs(parseFloat(cols[indexMap.amount] || '0'));
-    if (!date || isNaN(amountNum) || amountNum <= 0) {
+    const amountNum = parseStrictPositiveAmount(cols[indexMap.amount]);
+    if (!date || !isValidCalendarDateString(date) || amountNum === null) {
       skipped += 1;
       continue;
     }
 
     const typeRaw = (cols[indexMap.type] || '').toLowerCase().trim();
     const type = typeRaw === 'income' ? 'income' : 'expense';
-    const category = (cols[indexMap.category] || '').trim() || (type === 'income' ? 'Other Income' : 'Other Expenses');
-    const description = (cols[indexMap.description] || '').trim();
-    const paymentMethod = (cols[indexMap.paymentMethod] || 'other').trim().toLowerCase();
+    const category = ((cols[indexMap.category] || '').trim() || (type === 'income' ? 'Other Income' : 'Other Expenses')).slice(0, 50);
+    const description = (cols[indexMap.description] || '').trim().slice(0, 255);
+    const paymentMethod = (cols[indexMap.paymentMethod] || 'other').trim().toLowerCase().slice(0, 32);
 
     const signature = `${date}|${type}|${amountNum.toFixed(2)}|${category}|${description}`;
     if (existingSignatures.has(signature)) {
@@ -292,7 +345,7 @@ export function importBackupFromJson(
 ): JsonBackupImportResult {
   let parsed: any;
   try {
-    parsed = JSON.parse(jsonContent);
+    parsed = stripPrototypeKeys(JSON.parse(jsonContent));
   } catch (err: unknown) {
     logger.warn('Failed to parse backup JSON in importBackupFromJson', err, { action: 'importBackupFromJson' });
     return {
@@ -322,6 +375,14 @@ export function importBackupFromJson(
     }
   }
 
+  if (parsed.transactions.length > MAX_CSV_RECORDS) {
+    return {
+      newTransactions: [],
+      skippedCount: 0,
+      error: `Backup exceeds maximum allowed ${MAX_CSV_RECORDS} transactions.`,
+    };
+  }
+
   const existingSignatures = new Set(
     existingTransactions.map(
       (t) =>
@@ -342,18 +403,18 @@ export function importBackupFromJson(
     const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw.date)
       ? raw.date.slice(0, 10)
       : '';
-    const amountNum = Math.abs(parseFloat(String(raw.amount ?? 0)));
+    const amountNum = parseStrictPositiveAmount(raw.amount);
 
-    if (!date || isNaN(amountNum) || amountNum <= 0) {
+    if (!date || !isValidCalendarDateString(date) || amountNum === null) {
       skipped += 1;
       continue;
     }
 
     const type = raw.type === 'income' ? 'income' : 'expense';
-    const category = (raw.category || '').trim() || (type === 'income' ? 'Other Income' : 'Other Expenses');
-    const description = (raw.description || '').trim();
-    const paymentMethod = (raw.paymentMethod || 'other').trim().toLowerCase();
-    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `tx_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const category = (typeof raw.category === 'string' ? raw.category.trim() : '').slice(0, 50) || (type === 'income' ? 'Other Income' : 'Other Expenses');
+    const description = (typeof raw.description === 'string' ? raw.description.trim() : '').slice(0, 255);
+    const paymentMethod = (typeof raw.paymentMethod === 'string' ? raw.paymentMethod.trim() : 'other').toLowerCase().slice(0, 32);
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 100) : `tx_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
     const sigById = id;
     const sigByContent = `${date}|${type}|${amountNum.toFixed(2)}|${category}|${description}`;
@@ -374,18 +435,34 @@ export function importBackupFromJson(
       paymentMethod,
       description,
       date,
-      createdAt: raw.createdAt || new Date().toISOString(),
-      source: raw.source || 'json_backup',
-      autopayId: raw.autopayId,
+      createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+      source: typeof raw.source === 'string' ? raw.source.slice(0, 32) : 'json_backup',
+      autopayId: typeof raw.autopayId === 'string' ? raw.autopayId.slice(0, 100) : undefined,
       isAnomaly: Boolean(raw.isAnomaly),
     });
   }
 
+  let validatedBudget: BudgetGoal | undefined = undefined;
+  if (parsed.budgetGoal && typeof parsed.budgetGoal === 'object' && !Array.isArray(parsed.budgetGoal)) {
+    const limit = Number(parsed.budgetGoal.monthlyExpenseLimit ?? 0);
+    const threshold = Number(parsed.budgetGoal.thresholdPercent ?? 80);
+    if (Number.isFinite(limit) && limit >= 0 && limit <= MAX_IMPORT_AMOUNT_RUPEES && Number.isFinite(threshold) && threshold >= 1 && threshold <= 100) {
+      validatedBudget = {
+        monthlyExpenseLimit: limit,
+        thresholdPercent: Math.round(threshold),
+      };
+    }
+  }
+
+  const validatedPlans = Array.isArray(parsed.recurringPlans)
+    ? parsed.recurringPlans.filter((p: any) => p && typeof p === 'object' && typeof p.name === 'string' && Number.isFinite(Number(p.amount)) && Number(p.amount) > 0 && Number(p.amount) <= MAX_IMPORT_AMOUNT_RUPEES)
+    : undefined;
+
   return {
     newTransactions: imported,
     skippedCount: skipped,
-    recurringPlans: Array.isArray(parsed.recurringPlans) ? parsed.recurringPlans : undefined,
-    budgetGoal: parsed.budgetGoal && typeof parsed.budgetGoal === 'object' ? parsed.budgetGoal : undefined,
+    recurringPlans: validatedPlans,
+    budgetGoal: validatedBudget,
     summary: parsed.summary,
   };
 }

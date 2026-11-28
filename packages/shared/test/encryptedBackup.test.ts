@@ -144,4 +144,28 @@ describe('Passphrase-Encrypted Backup and Restore via Web Crypto (DIFF-6)', () =
       'Unsupported or corrupted encrypted backup envelope.',
     );
   });
+
+  it('rejects tampered PBKDF2 iteration counts (downgrade or DoS) and invalid salt/iv lengths', async () => {
+    const envelope = await encryptBackup(sampleBackupJson, validPassphrase);
+
+    await expect(
+      decryptBackup({ ...envelope, iterations: 10 }, validPassphrase),
+    ).rejects.toThrow('Unsupported or corrupted encrypted backup envelope.');
+
+    await expect(
+      decryptBackup({ ...envelope, iterations: 5_000_000 }, validPassphrase),
+    ).rejects.toThrow('Unsupported or corrupted encrypted backup envelope.');
+
+    await expect(
+      decryptBackup({ ...envelope, hash: 'SHA-1' as any }, validPassphrase),
+    ).rejects.toThrow('Unsupported or corrupted encrypted backup envelope.');
+
+    await expect(
+      decryptBackup({ ...envelope, iv: uint8ArrayToBase64(new Uint8Array(4)) }, validPassphrase),
+    ).rejects.toThrow('Unsupported or corrupted encrypted backup envelope.');
+
+    await expect(
+      decryptBackup({ ...envelope, salt: uint8ArrayToBase64(new Uint8Array(4)) }, validPassphrase),
+    ).rejects.toThrow('Unsupported or corrupted encrypted backup envelope.');
+  });
 });

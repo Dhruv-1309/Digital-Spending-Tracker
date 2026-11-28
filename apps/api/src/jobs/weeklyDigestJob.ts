@@ -46,7 +46,7 @@ export async function processWeeklyDigests(
 
       const html = renderWeeklyDigestHtml(digest, user.email, user.displayName || undefined);
       const text = renderWeeklyDigestText(digest, user.email, user.displayName || undefined);
-      const subject = `Your MoneyTracker Weekly Summary (${digest.startDate} - ${digest.endDate})`;
+      const subject = `Your PocketLog Weekly Summary (${digest.startDate} - ${digest.endDate})`;
 
       const result = await sendWeeklyDigestEmail({
         to: user.email,
